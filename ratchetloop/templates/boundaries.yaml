@@ -1,0 +1,73 @@
+schema_version: "ratchetloop.boundaries/v1"
+
+sandbox:
+  worktree_root: "{{WORKTREE_ROOT}}"
+  worktree_id_max_len: 12
+  longest_tracked_rel_chars: 0
+  enforce_windows_max_path: true
+  pinned_bin_dirs: []
+  # Optional shared dependency directories mounted via NTFS junction (Windows) or symlink (POSIX)
+  # Example:
+  # shared_dir_links:
+  #   - target: "web/node_modules"
+  #     worktree_rel: "web/node_modules"
+  shared_dir_links: []
+
+# Layer-0 files that MUST NEVER be read/staged by Builders (secrets, holdouts, private keys)
+hard_locked_deny_all:
+  - "constitution/val_profiles.local.yaml"
+  - "constitution/holdout_eval/**"
+  - ".env"
+  - "**/.env"
+  - "*.local.yaml"
+  - "*.private.json"
+  - "certs/**"
+
+# Read-only infrastructure/schema paths requiring human RFC approval before modification
+hard_locked_readonly_rfc_only:
+  - ".git/**"
+  - ".github/workflows/**"
+  - "compose.yaml"
+  - "docker-compose.yml"
+  - "Dockerfile"
+
+git_checkpoint_and_anti_bloat_firewall:
+  local_commits_only_forbid_auto_push: true
+  forbid_destructive_reset_hard: true
+  control_plane_rollback_scope:
+    restore_paths_only: ["evolving/"]
+    never_rewind_monotonic_ledgers_or_constitution: true
+  twin_repo_lockstep_tags:
+    target_repo_prefix: "ratchet/"
+    control_plane_prefix: "ratchet-cp/"
+  pre_commit_size_and_artifact_blocker:
+    forbid_git_add_all_or_dot: true
+    max_single_staged_file_kb: 512
+    max_commit_staged_delta_kb: 2048
+    reject_null_byte_or_non_utf8_blobs: true
+    lf_strict_globs: []
+    forbidden_extensions:
+      [".exe", ".dll", ".so", ".dylib", ".a", ".o", ".obj", ".pdb", ".wasm", ".pyc", ".pt", ".pth", ".onnx", ".safetensors", ".gguf", ".bin", ".zip", ".tar", ".gz", ".7z", ".mp4", ".mov", ".wav", ".png", ".jpg", ".jpeg", ".pdf", ".sql", ".db", ".sqlite", ".sqlite3", ".log", ".patch", ".key", ".pem", ".crt"]
+    forbidden_build_and_heavy_dirs:
+      ["dist/**", "build/**", "out/**", "**/node_modules/**", "**/__pycache__/**", "**/.vite/**", "**/coverage/**", "outputs/**", "logs/**", "backups/**", "certs/**"]
+  retention_and_gc:
+    squash_merge_to_integration_branch: true
+    forbid_git_gc_prune_now_with_linked_worktrees: true
+    baseline_target_dot_git_mb: 0.0
+    abnormal_dot_git_growth_alert_mb: 25.0
+
+process_isolation:
+  env_strip_patterns:
+    ["*API_KEY*", "*SECRET*", "*TOKEN*", "*PASSWORD*", "OPENAI_*", "ANTHROPIC_*", "GEMINI_*", "DEEPSEEK_*", "SSH_*", "AWS_*", "GITHUB_TOKEN", "GH_TOKEN"]
+  forced_env:
+    GIT_TERMINAL_PROMPT: "0"
+    GIT_CONFIG_NOSYSTEM: "1"
+  blocked_host_ports: []
+  blocked_hosts: []
+  forbid_executables_in_builder: ["ssh", "ssh.exe", "scp", "scp.exe", "sftp", "sftp.exe"]
+  forbid_mutation_commands: ["npm install", "npm ci", "npm update", "npm uninstall", "yarn install", "pnpm install"]
+
+trust_region:
+  track_a: { max_files: 5, max_net_loc: 300, timeout_sec: 300 }
+  track_b: { max_files: 6, max_net_loc: 400, timeout_sec: 600 }
+  track_c: { max_files: 4, max_net_loc: 200, timeout_sec: 1800 }

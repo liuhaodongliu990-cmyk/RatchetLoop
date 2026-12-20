@@ -1,0 +1,32 @@
+[
+  {
+    "agent": "examiner-a",
+    "model": "model-alpha",
+    "choice": "APPROVE_V2_FULL",
+    "rationale": "All safety redlines preserved; zero indirect-inference shortcuts introduced."
+  },
+  {
+    "agent": "examiner-b",
+    "model": "model-beta",
+    "choice": "APPROVE_V2_FULL",
+    "rationale": "Counterfactual regression test proves root-cause closure on V0/V1 replay."
+  },
+  {
+    "agent": "critic",
+    "model": "model-gamma",
+    "choice": "APPROVE_V2_FULL",
+    "rationale": "Cross-model red-team audit passed; zero test tampering or hygiene violations."
+  },
+  {
+    "agent": "architect",
+    "model": "model-delta",
+    "choice": "APPROVE_V2_FULL",
+    "rationale": "High expected MDL-adjusted utility gain with bounded complexity delta."
+  },
+  {
+    "agent": "coordinator",
+    "model": "orchestrator",
+    "choice": "APPROVE_V2_FULL",
+    "rationale": "Independent provider budget pools healthy; authorized for MS-XXXX metered slice."
+  }
+]

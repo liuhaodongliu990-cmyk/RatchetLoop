@@ -1,0 +1,69 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ratchetloop"
+version = "0.1.0"
+description = "Constitutional Ratchet RSI — A universal deterministic control-plane framework for safe, metered, long-horizon autonomous software evolution."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.10"
+authors = [
+    { name = "RatchetLoop Contributors" },
+]
+keywords = [
+    "ai-agents",
+    "recursive-self-improvement",
+    "rsi",
+    "autonomous-engineering",
+    "governance",
+    "llm-evaluation",
+    "multi-agent",
+    "vcr-replay",
+    "control-plane",
+    "ratchetloop",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+dependencies = [
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+ratchet = "ratchetloop.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/liuhaodongliu990-cmyk/RatchetLoop"
+Repository = "https://github.com/liuhaodongliu990-cmyk/RatchetLoop"
+Issues = "https://github.com/liuhaodongliu990-cmyk/RatchetLoop/issues"
+
+[tool.setuptools.packages.find]
+include = ["ratchetloop*"]
+
+[tool.setuptools.package-data]
+ratchetloop = [
+    "templates/*",
+    "skills/ratchetloop/*",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

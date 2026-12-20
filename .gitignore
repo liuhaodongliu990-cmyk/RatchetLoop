@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local RatchetLoop secrets & runtime artifacts
+*.local.yaml
+*.local.yml
+*.local.json
+*.private.json
+.env
+.env.*
+memory/memory_index.sqlite*
+memory/val_gateway.jsonl
+memory/runs/

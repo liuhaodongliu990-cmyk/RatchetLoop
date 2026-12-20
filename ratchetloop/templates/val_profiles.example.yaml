@@ -1,0 +1,31 @@
+# Copy to `constitution/val_profiles.local.yaml` (gitignored!) and fill real keys.
+# Real API keys NEVER leave the Governor metering gateway process.
+schema_version: "ratchetloop.val_profiles/v1"
+currency: "{{CURRENCY}}"
+
+profiles:
+  primary:
+    protocol: "openai"
+    upstream_base_url: "https://api.example-provider-1.com/v1"
+    model: "replace-with-primary-model"
+    api_key: "REPLACE_IN_LOCAL_YAML_ONLY"
+    lifetime_hard_cap:
+      max_cost: 25.00
+    rate_card_per_1m:
+      input_uncached: 1.00
+      input_cached: 0.10
+      output_and_reasoning: 4.00
+    default_inflight_max_output_tokens: 8192
+
+  secondary:
+    protocol: "openai"
+    upstream_base_url: "https://api.example-provider-2.com/v1"
+    model: "replace-with-secondary-model"
+    api_key: "REPLACE_IN_LOCAL_YAML_ONLY"
+    lifetime_hard_cap:
+      max_cost: 25.00
+    rate_card_per_1m:
+      input_uncached: 2.50
+      input_cached: 0.25
+      output_and_reasoning: 10.00
+    default_inflight_max_output_tokens: 8192

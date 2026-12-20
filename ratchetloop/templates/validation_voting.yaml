@@ -1,0 +1,37 @@
+schema_version: "ratchetloop.validation_voting/v1"
+
+voting_protocol:
+  blind_sealed_ballot: true
+  forbid_builder_self_voting: true
+  mandatory_recusal:
+    applies_to_seat: "architect"
+    alternate_delegate_pool: ["algo-analyst", "eval-analyst"]
+
+ballot_choices:
+  - "APPROVE_V2_SMOKE"
+  - "APPROVE_V2_FULL"
+  - "DEFER_BATCH_MORE"
+  - "REJECT_REWORK"
+  - "VETO_SAFETY"
+
+panels:
+  minor_v2_smoke_panel:
+    seats_total: 3
+    quorum_approve_min: 2
+    max_vetoes_allowed: 0
+    roster:
+      - { seat: "domain_redline_examiner", agent: "examiner-a", has_safety_veto: true }
+      - { seat: "evidence_grounding_examiner", agent: "examiner-b", has_safety_veto: false }
+      - { seat: "engineering_redteam_critic", agent: "critic", has_safety_veto: true }
+
+  major_v2_full_panel:
+    seats_total: 5
+    quorum_approve_min: 4
+    quorum_approve_min_on_recusal_without_delegate: 3
+    max_vetoes_allowed: 0
+    roster:
+      - { seat: "domain_redline_examiner", agent: "examiner-a", has_safety_veto: true }
+      - { seat: "evidence_grounding_examiner", agent: "examiner-b", has_safety_veto: false }
+      - { seat: "engineering_redteam_critic", agent: "critic", has_safety_veto: true }
+      - { seat: "architecture_roi_lead", agent: "architect", subject_to_recusal: true }
+      - { seat: "budget_chair_and_arbiter", agent: "coordinator", guards_lifetime_balance: true }

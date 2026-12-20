@@ -1,0 +1,11 @@
+[credential]
+	helper =
+[core]
+	autocrlf = false
+	symlinks = false
+	longpaths = true
+[safe]
+	directory = *
+[user]
+	name = RatchetLoop Governor
+	email = governor@ratchetloop.local

@@ -1,0 +1,76 @@
+schema_version: "ratchetloop.north_star/v1"
+project_name: "{{PROJECT_NAME}}"
+target_repo: "{{TARGET_REPO}}"
+integration_branch: "ratchet/main"
+staging_branch: "ratchet/staging"
+
+# Role separation: Builders, Critics, Examiners, and the Deterministic Governor are strictly separated.
+swarm_routing:
+  orchestrator_and_arbiter: "coordinator"
+  role_assignments:
+    chief_architect: "architect"
+    builder_track_a: "builder-a"
+    builder_track_b: "builder-b"
+    adversarial_critic: "critic"
+    oracle_examiner_a: "examiner-a"
+    oracle_examiner_b: "examiner-b"
+    deterministic_governor: "python:ratchetloop.governor"
+
+# Non-negotiable invariants enforced by V0/V1 funnel & pre-commit firewall.
+hard_invariants:
+  v0_and_v1_all_green: true
+  ast_no_test_deletion_or_skip: true
+  decontamination_firewall_clean: true
+  pii_and_secret_leak_zero: true
+  forbid_auto_git_push: true
+
+# Independent per-provider metered validation budgets (zero cross-pool subsidy).
+validation_budget_constitution:
+  currency: "{{CURRENCY}}"
+  require_milestone_interlock_before_nonce: true
+  require_subcommittee_vote_before_milestone: true
+  allow_cross_profile_subsidy: false
+  include_retries_and_inflight_reservation: true
+  on_all_exhausted_action: "ANDON_GLOBAL_FREEZE_DEGRADE_TO_OFFLINE_V0_V1"
+
+# Multi-track MDL-penalized utility optimization tracks.
+tracks:
+  track_a_deterministic:
+    min_delta_u: 0.015
+    mdl_lambda: 0.08
+    objectives:
+      - { name: "correctness_and_spec_coverage", weight: 0.40 }
+      - { name: "latency_or_throughput_gain", weight: 0.30 }
+      - { name: "structural_simplicity", weight: 0.30 }
+  track_b_replay_hybrid:
+    min_delta_u: 0.020
+    mdl_lambda: 0.10
+    objectives:
+      - { name: "vcr_replay_pass_rate", weight: 0.40 }
+      - { name: "token_or_compute_efficiency", weight: 0.35 }
+      - { name: "resilience_and_error_recovery", weight: 0.25 }
+  track_c_live_metered:
+    min_delta_u: 0.025
+    mdl_lambda: 0.12
+    objectives:
+      - { name: "holdout_macro_f1_or_kappa", weight: 0.50 }
+      - { name: "fixed_rate_cost_reduction", weight: 0.25 }
+      - { name: "p90_e2e_latency", weight: 0.25 }
+
+mdl_complexity_penalties:
+  net_loc_added_per_100: 0.02
+  prompt_or_config_bytes_per_1kb: 0.03
+  new_external_dependency: 0.15
+  new_hyperparameter: 0.02
+  v0_wall_time_over_target_per_sec: 0.05
+
+anti_goals:
+  - "Never game metrics by deleting tests, injecting skip annotations, or loosening assertion tolerances."
+  - "Never bypass MS-XXXX milestone filing or subcommittee voting before metered external validation."
+  - "Never expose sealed holdout case IDs, hashes, or raw ground truth to Builders."
+  - "Never push automatically to remote branches or overwrite main/master."
+
+stopping_rules:
+  marginal_gain_floor_u_per_unit_cost: 0.002
+  max_consecutive_failures: 3
+  holdout_drift_max_gap: 0.03

@@ -1,0 +1,38 @@
+schema_version: "ratchetloop.guiding_principles/v1"
+
+first_principles_contract:
+  require_5_whys_chain_min_depth: 3
+  require_broken_invariant_statement: true
+  require_counterfactual_test_plan: true
+  anti_band_aid_forbidden_patterns:
+    - "swallow_error_or_empty_catch"
+    - "case_id_or_item_id_hardcoding"
+    - "blind_timeout_or_retry_inflation_without_throughput_proof"
+    - "silent_fallback_hiding_upstream_contract_violation"
+
+cross_domain_synthesis_contract:
+  mandatory_on_tracks: ["track_b_replay_hybrid", "track_c_live_metered", "layer2_meta"]
+  min_disciplines_evaluated: 2
+  canonical_discipline_lenses:
+    - "control_theory"
+    - "compiler_and_hardware_architecture"
+    - "formal_methods"
+    - "aviation_and_safety_engineering"
+    - "information_theory"
+    - "mechanism_design"
+    - "signal_processing"
+    - "distributed_systems"
+    - "queueing_theory"
+
+rolling_retrospective_contract:
+  windows_days: [7, 14, 30]
+  iteration_cadence_k: 10
+  consecutive_failure_trigger: 3
+  institutionalization_ladder_priority:
+    1: "tier1_deterministic_gate"
+    2: "tier2_executable_skill"
+    3: "tier3_project_rule_or_checklist"
+  meta_kpis:
+    repeat_root_cause_rate_max: 0.10
+    track_rework_cost_ratio: true
+    track_tier3_to_tier1_promotion_rate: true

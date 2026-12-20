@@ -1,0 +1,46 @@
+schema_version: "ratchetloop.funnel/v1"
+
+# Static AST / diff tamper guard preventing test deletion or skip injection
+enable_test_tamper_guard: true
+test_file_globs:
+  - "*test*.py"
+  - "*_test.go"
+  - "*.test.ts"
+  - "*.test.tsx"
+  - "*.spec.ts"
+  - "*_test.rs"
+
+# Optional Layer-0 immutable symbol locks (add project-specific critical invariants here)
+symbol_locks: []
+# Example:
+#   - path: "src/safety/policy.py"
+#     required_regex: "def enforce_safety_guard\\("
+#     forbidden_regex: "BYPASS_SAFETY\\s*=\\s*True"
+
+# Optional monolith-autophagy LOC ceiling across production source files
+max_file_loc:
+  max_loc: 850
+  include_globs: ["*.py", "*.go", "*.ts", "*.tsx", "*.rs"]
+  exclude_globs: ["*test*", ".git/*", "node_modules/*", "__pycache__/*", "dist/*", "build/*"]
+
+# Optional LF-strict hash-sensitive files (zero CRLF allowed)
+lf_strict_globs: []
+
+# Anti-band-aid diff patterns blocked on newly added lines
+forbidden_diff_patterns:
+  - name: "empty_python_except_pass"
+    regex: "^\\s*except\\s*:\\s*$"
+
+# V0 fast offline commands (<15s target, 0 external API cost)
+v0_commands: []
+# Example:
+#   - name: "unit_tests"
+#     command: ["python", "-m", "pytest", "-q"]
+#     timeout_sec: 120
+
+# V1 deterministic offline replay / concurrency / race checks (0 external API cost)
+v1_commands: []
+# Example:
+#   - name: "vcr_replay_suite"
+#     command: ["python", "-m", "pytest", "tests/replay", "-q"]
+#     timeout_sec: 300

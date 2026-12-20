@@ -1,0 +1,24 @@
+schema_version: "ratchetloop.rate_card/v1"
+currency_base: "{{CURRENCY}}"
+
+# Conservative per-1M-token official pricing used for in-flight reservation and ledger accounting.
+profiles:
+  primary:
+    provider_label: "primary_provider"
+    model: "replace-with-primary-model"
+    lifetime_cap: 25.00
+    per_1m_tokens:
+      input_uncached: 1.00
+      input_cached: 0.10
+      output_and_reasoning: 4.00
+    default_inflight_max_output_tokens: 8192
+
+  secondary:
+    provider_label: "secondary_provider"
+    model: "replace-with-secondary-model"
+    lifetime_cap: 25.00
+    per_1m_tokens:
+      input_uncached: 2.50
+      input_cached: 0.25
+      output_and_reasoning: 10.00
+    default_inflight_max_output_tokens: 8192

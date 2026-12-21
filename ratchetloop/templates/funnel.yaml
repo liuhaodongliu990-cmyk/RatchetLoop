@@ -1,4 +1,4 @@
-schema_version: "ratchetloop.funnel/v1"
+schema_version: "ratchetloop.funnel/v2"
 
 # Static AST / diff tamper guard preventing test deletion or skip injection
 enable_test_tamper_guard: true
@@ -25,6 +25,16 @@ max_file_loc:
 
 # Optional LF-strict hash-sensitive files (zero CRLF allowed)
 lf_strict_globs: []
+
+# Optional cross-mode / execution-path isolation boundaries (e.g. Cloud vs Local, Prod vs Sandbox)
+isolation_boundaries: []
+# Example:
+#   - name: "cloud_local_isolation"
+#     mode_a_globs: ["src/cloud/**"]
+#     mode_b_globs: ["src/local/**"]
+#     protected_globs: ["src/local/**"]
+#     forbidden_symbols: ["cloud_only_client", "CLOUD_API_ENDPOINT"]
+#     waiver_marker: "CROSS_MODE_WAIVER_APPROVED"
 
 # Anti-band-aid diff patterns blocked on newly added lines
 forbidden_diff_patterns:

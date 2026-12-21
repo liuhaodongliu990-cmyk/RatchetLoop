@@ -16,12 +16,15 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 MS_ID_RE = re.compile(r"^MS-(\d{4})$")
+ORPHAN_MS_FILE_RE = re.compile(r"^(MS-\d{4})(?=[^0-9]|$)")
 INTERLOCK_DOMAIN_TAG = "ratchetloop_interlock_v1"
 
 VALID_FINAL_VERDICTS: frozenset[str] = frozenset(
     {
         "MERGED",
         "MERGED_OFFLINE_V0V1",
+        "ARCHIVED_WAVE",
+        "PROMOTED",
         "ROLLED_BACK",
         "BUDGET_CAPPED",
         "ESCALATED",
@@ -78,7 +81,7 @@ def load_milestone_states(milestones_dir: Path) -> Dict[str, Dict[str, Any]]:
             continue
         obj = json.loads(s)
         mid = str(obj["milestone_id"])
-        if obj.get("event") == "PRE_VALIDATION":
+        if obj.get("event") in ("PRE_VALIDATION", "WAVE_ARCHIVE"):
             states[mid] = dict(obj)
         elif obj.get("event") == "POST_VALIDATION" and mid in states:
             states[mid].update(obj)
@@ -92,6 +95,13 @@ def next_milestone_id(milestones_dir: Path) -> str:
         m = MS_ID_RE.match(mid)
         if m:
             max_num = max(max_num, int(m.group(1)))
+    if milestones_dir.is_dir():
+        for md_file in milestones_dir.glob("MS-*.md"):
+            om = ORPHAN_MS_FILE_RE.match(md_file.stem)
+            if om:
+                mm = MS_ID_RE.match(om.group(1))
+                if mm:
+                    max_num = max(max_num, int(mm.group(1)))
     return f"MS-{max_num + 1:04d}"
 
 
@@ -324,3 +334,204 @@ def finalize_milestone(
     _append_jsonl_fsync(milestones_dir / "milestones.jsonl", post_event)
     _rebuild_milestones_index_md(milestones_dir)
     return merged_state
+
+
+def _slugify_label(label: str) -> str:
+    slug = re.sub(r"[^a-zA-Z0-9_-]+", "_", label.strip()).strip("_").lower()
+    return slug[:40] or "wave"
+
+
+def record_wave_milestone(
+    milestones_dir: Path,
+    *,
+    track: str,
+    base_sha: str,
+    candidate_diff_sha: str,
+    touched_files: List[str],
+    root_cause_chain: str,
+    cross_domain_rationale: str,
+    v0_v1_proof: str,
+    closure_ref: str,
+    reviewer_model: str,
+    reviewer_verdict: str,
+    reviewer_thinking_tier: str = "high",
+    reviewer_cert_ref: str = "",
+    final_verdict: str = "MERGED",
+    update_tier: str = "wave_archive",
+    spent_by_profile: Optional[Dict[str, float]] = None,
+    tokens_by_profile: Optional[Dict[str, int]] = None,
+    redacted_metrics: Optional[Dict[str, Any]] = None,
+    currency: str = "USD",
+    milestone_id: Optional[str] = None,
+    slug: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Atomically record a reviewer-approved wave milestone into `milestones.jsonl` & `MILESTONES.md`."""
+    if reviewer_verdict.strip().upper() != "APPROVED":
+        raise MilestoneInterlockError(
+            f"Wave milestone requires independent reviewer verdict 'APPROVED' (got {reviewer_verdict!r})"
+        )
+    if not reviewer_model.strip():
+        raise MilestoneInterlockError("Wave milestone requires non-empty reviewer_model")
+    if not root_cause_chain.strip():
+        raise MilestoneInterlockError("Wave milestone requires non-empty root_cause_chain")
+    if not closure_ref.strip():
+        raise MilestoneInterlockError("Wave milestone requires non-empty closure_ref")
+    if final_verdict not in VALID_FINAL_VERDICTS:
+        raise MilestoneInterlockError(f"Invalid final_verdict {final_verdict!r}")
+
+    states = load_milestone_states(milestones_dir)
+    mid = milestone_id.strip() if milestone_id else next_milestone_id(milestones_dir)
+    if not MS_ID_RE.match(mid):
+        raise MilestoneInterlockError(f"Invalid milestone_id {mid!r}: expected MS-XXXX")
+    if mid in states:
+        raise MilestoneInterlockError(f"Milestone {mid!r} already exists in milestones.jsonl")
+
+    now_iso = _utc_now_iso()
+    date_tag = _today_compact()
+    dossier_name = f"{mid}_{date_tag}_{_slugify_label(slug or track)}.md"
+    spent_clean = {str(k): round(float(v), 4) for k, v in (spent_by_profile or {}).items()}
+    tok_clean = {str(k): int(v) for k, v in (tokens_by_profile or {}).items()}
+
+    record: Dict[str, Any] = {
+        "event": "WAVE_ARCHIVE",
+        "milestone_id": mid,
+        "status": "VALIDATION_FINALIZED",
+        "final_verdict": final_verdict,
+        "created_utc": now_iso,
+        "finalized_utc": now_iso,
+        "currency": currency.upper(),
+        "update_tier": update_tier.strip().lower(),
+        "track": track.strip(),
+        "base_sha": base_sha.strip(),
+        "candidate_diff_sha": candidate_diff_sha.strip(),
+        "touched_files": list(touched_files),
+        "root_cause_chain": root_cause_chain.strip(),
+        "cross_domain_rationale": cross_domain_rationale.strip(),
+        "v0_v1_proof": v0_v1_proof.strip(),
+        "vote_tally": {
+            "outcome": "REVIEWER_APPROVED",
+            "approve_count": 1,
+            "seats_counted": 1,
+            "quorum_required": 1,
+            "veto_count": 0,
+            "ballots": [
+                {
+                    "agent": "independent-architect-reviewer",
+                    "model": reviewer_model.strip(),
+                    "choice": "APPROVED",
+                    "rationale": f"thinking={reviewer_thinking_tier.strip()} cert={reviewer_cert_ref.strip() or 'inline'}",
+                }
+            ],
+        },
+        "reviewer_signoff": {
+            "model": reviewer_model.strip(),
+            "thinking_tier": reviewer_thinking_tier.strip(),
+            "verdict": "APPROVED",
+            "cert_ref": reviewer_cert_ref.strip(),
+        },
+        "budget_remaining_pre": {},
+        "post_validation": {
+            "spent_by_profile": spent_clean,
+            "tokens_by_profile": tok_clean,
+            "remaining_post_by_profile": {},
+            "redacted_metrics": dict(redacted_metrics or {}),
+            "closure_ref": closure_ref.strip(),
+        },
+        "dossier_file": dossier_name,
+        "interlock_token": compute_interlock_token(mid, update_tier.strip().lower(), candidate_diff_sha.strip()),
+    }
+
+    _atomic_write_text(milestones_dir / dossier_name, _render_dossier_md(record))
+    _append_jsonl_fsync(milestones_dir / "milestones.jsonl", record)
+    _rebuild_milestones_index_md(milestones_dir)
+    return record
+
+
+def sync_markdown_milestones(
+    milestones_dir: Path,
+    *,
+    currency: str = "USD",
+) -> Dict[str, Any]:
+    """Idempotently ingest standalone `MS-XXXX*.md` dossiers missing from `milestones.jsonl`."""
+    if not milestones_dir.is_dir():
+        return {"synced_ids": [], "skipped_existing": [], "total_milestones": 0}
+
+    states = load_milestone_states(milestones_dir)
+    synced_ids: List[str] = []
+    skipped_existing: List[str] = []
+
+    for md_file in sorted(milestones_dir.glob("MS-*.md")):
+        m = ORPHAN_MS_FILE_RE.match(md_file.stem)
+        if not m:
+            continue
+        mid = m.group(1)
+        if mid in states:
+            skipped_existing.append(mid)
+            continue
+
+        text = md_file.read_text(encoding="utf-8", errors="replace")
+        heading = next(
+            (ln.lstrip("# ").strip() for ln in text.splitlines() if ln.strip().startswith("#")),
+            md_file.stem,
+        )
+        date_m = re.search(r"(20\d{2})[-_]?(\d{2})[-_]?(\d{2})", md_file.stem) or re.search(
+            r"(20\d{2})-(\d{2})-(\d{2})", text
+        )
+        created_utc = (
+            f"{date_m.group(1)}-{date_m.group(2)}-{date_m.group(3)}T00:00:00Z"
+            if date_m
+            else _utc_now_iso()
+        )
+        sha_m = re.search(r"\b([0-9a-f]{7,40})\b", text)
+        tag_m = re.search(r"`((?:ratchet|rsi|v)/[^\s`]+)`", text)
+        closure_ref = tag_m.group(1) if tag_m else (sha_m.group(1)[:8] if sha_m else md_file.stem)
+
+        spend_m = re.search(
+            r"(?:total\s+(?:cloud\s+)?spend|spend|cost|总.*?消耗)[^0-9\n]{0,20}([0-9]+(?:\.[0-9]+)?)",
+            text,
+            re.IGNORECASE,
+        )
+        spent_map: Dict[str, float] = {}
+        if spend_m:
+            spent_map["metered_total"] = round(float(spend_m.group(1)), 4)
+
+        record: Dict[str, Any] = {
+            "event": "WAVE_ARCHIVE",
+            "milestone_id": mid,
+            "status": "VALIDATION_FINALIZED",
+            "final_verdict": "ARCHIVED_WAVE",
+            "created_utc": created_utc,
+            "finalized_utc": created_utc,
+            "currency": currency.upper(),
+            "update_tier": "wave_archive",
+            "track": "synced_markdown",
+            "base_sha": sha_m.group(1) if sha_m else "",
+            "candidate_diff_sha": sha_m.group(1) if sha_m else "",
+            "touched_files": [],
+            "root_cause_chain": heading,
+            "cross_domain_rationale": "Synced from standalone milestone Markdown dossier.",
+            "v0_v1_proof": "Recorded in standalone dossier",
+            "vote_tally": {"outcome": "SYNCED_MD", "approve_count": 0, "seats_counted": 0, "quorum_required": 0, "veto_count": 0, "ballots": []},
+            "budget_remaining_pre": {},
+            "post_validation": {
+                "spent_by_profile": spent_map,
+                "tokens_by_profile": {},
+                "remaining_post_by_profile": {},
+                "redacted_metrics": {},
+                "closure_ref": closure_ref,
+            },
+            "dossier_file": md_file.name,
+            "interlock_token": compute_interlock_token(mid, "wave_archive", sha_m.group(1) if sha_m else md_file.stem),
+        }
+        _append_jsonl_fsync(milestones_dir / "milestones.jsonl", record)
+        states[mid] = record
+        synced_ids.append(mid)
+
+    if synced_ids or (milestones_dir / "milestones.jsonl").is_file():
+        _rebuild_milestones_index_md(milestones_dir)
+
+    return {
+        "synced_ids": synced_ids,
+        "skipped_existing": skipped_existing,
+        "total_milestones": len(states),
+    }

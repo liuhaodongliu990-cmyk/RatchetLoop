@@ -21,12 +21,13 @@ Like a mechanical **ratchet** paired with a deterministic **pawl**, software cap
 | Failure Mode of Naive Agent Loops | How **RatchetLoop (CR-RSI)** Solves It Deterministically |
 | :--- | :--- |
 | **Goodhart's Law / Self-Grading Collapse** (Agent deletes tests, adds `@skip`, or grades its own output) | **Separation of Powers**: AST/diff test-tamper guard + Layer-0 immutable symbol locks + Cross-Model Adversarial Critic + Sealed Blind Subcommittee Voting (zero author self-voting, mandatory recusal, hard `VETO_SAFETY`). |
-| **Premature Rushing & Band-Aid Churn** (Patching symptoms repeatedly without root cause) | **5-Phase Anti-Rushing Loop**: Mandatory 0-LOC Phase-B post-mortem requiring First-Principles 5-Whys ($\ge 3$ depth), Broken Invariant statement, Counterfactual test plan, and $\ge 2$ Cross-Domain engineering lenses locked in a Phase-C Blueprint before any code is written. |
-| **Budget Runaway & Retry Storms** (Uncapped API keys exposed to sub-agents) | **Cryptographic Milestone Interlock & Loopback Metering Gateway**: Real API keys NEVER enter child processes (ephemeral loopback nonces only), strictly independent lifetime caps (`allow_cross_profile_subsidy = false`), conservative in-flight cost reservation, and zero-retry `HTTP 400` cap aborts. |
+| **Premature Rushing & Band-Aid Churn** (Patching symptoms repeatedly without root cause) | **6-Phase Anti-Rushing Loop (CR-RSI v2)**: Mandatory 0-LOC Phase-B post-mortem (First-Principles 5-Whys $\ge 3$ depth, Broken Invariant, Counterfactual test plan, $\ge 2$ Cross-Domain lenses), locked Phase-C Blueprint, per-stage independent Architect `APPROVED` review, and Phase-F Last-Mile Delivery Parity Gate. |
+| **Budget Runaway, Retry Storms & Accounting Drift** (Uncapped API keys, sticky caps on top-up, or ad-hoc gateway bypass) | **SSOT Budget Lifecycle & `ratchet gateway exec`**: Cryptographic `MS-XXXX` interlock + one-line scrubbed-env `gateway exec` (zero real keys in child env), strictly independent lifetime caps (`allow_cross_profile_subsidy = false`), atomic `topup` recomputing `exhausted`, idempotent `record-direct-spend`, and `reconcile-external` to isolate non-RSI account usage. |
+| **Silent Runtime Fallbacks & Cross-Mode Coupling** (Unit tests pass while live LLM pipelines silently degrade or mix Cloud/Local paths) | **Fail-Closed Telemetry Gate, Model-Locked Voting & Isolation Guard**: `telemetry_gate.py` blocks high fallback rates, silent fallbacks (`0 WARN` logs), and empty decisive evidence summaries; `admission_vote.py` enforces uniform full-depth thinking (blocking `-low`/`-medium`/`flash-lite`); `funnel.py` enforces declarative `isolation_boundaries`. |
 | **Expensive Non-Reproducible Evaluations** | **Fail-Closed 0-Cost VCR Replay**: Gateway auto-records anonymized cassettes (base64 media replaced by SHA-256 digests); `VCRReplayServer` replays them offline via 4-tier deterministic signature matching and fails closed (`404`) on unmatched calls. |
-| **Target-Repo Contamination & Destructive Rollback** (`git add .`, binaries, secrets, `reset --hard`, rogue `git push`) | **Twin-Repo Control Plane & Deterministic Governor**: Control plane sits outside the target repo. Governor physically forbids `git push`, enforces allowlist-only staging, blocks binaries/NUL/secrets/CRLF, squash-merges onto `ratchet/main` (leaving `main` untouched), and rolls back non-destructively (`abandoned-*` + `reopt-from-*`) without ever rewinding `memory/`. |
-| **Holdout Leakage & Overfitting** | **Double-Blind Calibrated Oracle & Decontamination Firewall**: Strips anchoring traps & PII into opaque `blind_id` packets; requires 8-gate calibration (Cohen's $\kappa$ + bootstrap 95% CI + Gwet's AC1) before minting ground truth; scans distilled Dev fixtures for holdout IDs, SHA-256s, private tokens, and $L_\infty$ span collisions. |
-| **Long-Horizon Context Amnesia** | **4-Tier Institutional Memory + `<4 KB` FTS5 Recall**: Git-tracked text ledgers (ADRs, Entity Cards, Graveyard, Milestones, Plans, Retrospectives, Handoffs) rebuilt into SQLite WAL+FTS5 in `<1s`, injecting a `<4 KB` `MemoryBrief` before every wave with automatic Git-diff staleness alerts (`[STALE-CHECK-REQUIRED]`). |
+| **Target-Repo Contamination & Last-Mile Release Drift** (`git add .`, binaries, secrets, rogue `git push`, or misconfigured LAN/loopback ports in release archives) | **Twin-Repo Governor & Phase-F Read-Only Delivery Audit**: Governor physically forbids `git push`, enforces allowlist-only staging, squash-merges onto `ratchet/main`, and rolls back non-destructively without rewinding `memory/`. `delivery_audit.py` verifies promotion parity, LAN vs loopback-only exposure boundaries, and `<5ms` zero-extract ZIP `release.json` SHA-256 parity. |
+| **Holdout Leakage & Overfitting** | **Double-Blind Calibrated Oracle, Cognitive Distillation & Decontamination Firewall**: Strips anchoring traps & PII into opaque `blind_id` packets; 8-gate calibration ($\kappa$, bootstrap CI, Gwet's AC1); `cognitive_distill.py` validates dual-examiner arbitration and non-hardcoded general strategy mappings. |
+| **Long-Horizon Context Amnesia & Stale Indexes** | **4-Tier Institutional Memory + Auto-Healing `<4 KB` FTS5 Recall**: Git-tracked ledgers (ADRs, Entity Cards, Graveyard, Milestones, Plans, Retrospectives, Handoffs) indexed into SQLite WAL+FTS5 with SHA-256 source-fingerprint freshness tracking (`build_memory_brief` auto-rebuilds when stale) + Git-diff `[STALE-CHECK-REQUIRED]` alerts. |
 
 ---
 
@@ -70,7 +71,7 @@ RatchetLoop separates **what evolves** (Target Repository) from **what governs e
 +===========================================================================+
 ```
 
-### 2. The 5-Phase Strict RatchetLoop
+### 2. The 6-Phase Strict RatchetLoop (CR-RSI v0.2.0)
 
 ```text
   +------------------------------------------------------------------------+
@@ -81,9 +82,10 @@ RatchetLoop separates **what evolves** (Target Repository) from **what governs e
                                       v
   +------------------------------------------------------------------------+
   | [Phase B] Unhurried Deep Shortcomings Post-Mortem (0 Lines of Code!)   |
-  | • Recall <4 KB FTS5 MemoryBrief (never repeat Graveyard dead ends)     |
+  | • Recall auto-healed <4 KB FTS5 MemoryBrief (never repeat Graveyard)   |
   | • First-Principles 5-Whys (depth >= 3) + Broken Invariant statement    |
   | • Cross-Domain Synthesis (>= 2 canonical engineering disciplines)      |
+  | • Optional Dual-Examiner Arbitration -> general mechanism distillation |
   +-----------------------------------+------------------------------------+
                                       v
   +------------------------------------------------------------------------+
@@ -95,19 +97,28 @@ RatchetLoop separates **what evolves** (Target Repository) from **what governs e
   +-----------------------------------+------------------------------------+
                                       v
   +------------------------------------------------------------------------+
-  | [Phase D] Isolated Execution + Adversarial Cross-Model Critic          |
+  | [Phase D] Isolated Execution + Critic + Per-Stage Architect Review     |
   | • Short-path Git worktrees (`ratchet sandbox create`), scrubbed env    |
-  | • Mandatory Cross-Model Critic audit (0-cost pre-merge bug catches)    |
-  | • `ratchet funnel --tier all` (V0 static/tamper/LOC + V1 replay/race)  |
+  | • Mandatory Cross-Model Critic + Per-Stage Architect `APPROVED` cert   |
+  | • `ratchet funnel --tier all` (symbol locks, tamper, LOC, isolation)   |
   +-----------------------------------+------------------------------------+
                                       v
   +------------------------------------------------------------------------+
-  | [Phase E] Metered Validation, MDL Ratchet & Institutionalization       |
-  | • Sealed blind subcommittee vote (`ratchet vote`) -> MS-XXXX interlock |
-  | • Loopback metering gateway (ephemeral nonce, independent hard caps)   |
+  | [Phase E] Metered Validation, Telemetry Gate, MDL & Institutionalize   |
+  | • Model-locked blind vote (`ratchet vote`, uniform full-depth models)  |
+  | • MS-XXXX interlock -> `ratchet gateway exec` (0 real keys, VCR save)  |
+  | • Fail-closed `ratchet telemetry check` (0 silent fallbacks)           |
   | • MDL-penalized net utility gate: ΔU_net = Σ(w_i Δm_i) - λ·MDL(Δc)     |
-  | • Ratchet squash-merge OR non-destructive rollback + Graveyard entry   |
+  | • Ratchet squash-merge + `milestone record-wave` OR non-dest. rollback |
   | • Institutionalization Ladder: Rule (T3) -> Skill (T2) -> Gate (T1)    |
+  +-----------------------------------+------------------------------------+
+                                      v
+  +------------------------------------------------------------------------+
+  | [Phase F] Last-Mile Delivery & Production Parity Gate (Read-Only)      |
+  | • Branch promotion parity (`ratchet/main` vs `main`, clean tree)       |
+  | • LAN (`0.0.0.0`) vs loopback-only (`127.0.0.1`) exposure boundaries   |
+  | • Zero-extract (<5ms) ZIP `release.json` commit, policy & SHA-256 check|
+  | • Verified by `ratchet delivery audit`                                 |
   +------------------------------------------------------------------------+
 ```
 
@@ -155,12 +166,13 @@ RatchetLoop separates **what evolves** (Target Repository) from **what governs e
 
 ## Battle-Tested Origin
 
-RatchetLoop was distilled directly from a high-stakes, multi-specialty production AI evaluation platform (Go + Python + TypeScript + multimodal VLMs + real-time 50 Hz hardware sensors) evolved under this exact control plane:
+RatchetLoop was distilled directly from a high-stakes, multi-domain production AI evaluation platform (Go + Python + TypeScript + multimodal VLMs + real-time 50 Hz hardware sensors) evolved under this exact control plane and subsequently meta-audited into **CR-RSI v0.2.0**:
 
-- **32 structured waves** and **15 finalized validation milestones (`MS-0001`–`MS-0015`)**
-- **161 ratcheted local commits** with **`0` unauthorized pushes** and **`main` 100% untouched**
-- **72 real pre-merge bugs intercepted at \$0.00 external cost** by Cross-Model Critics (`0` rollbacks in Phase 2)
-- **Strict budget adherence**: independent dual-provider lifetime caps enforced to 6 decimal places with zero cross-pool subsidy and zero runaway retry loops
+- **40 structured evolution waves** and **18 finalized validation milestones (`MS-0001`–`MS-0018`)** across **10+ independent evaluation domains**
+- **176 ratcheted local commits** cleanly promoted to `main` with **`0` unauthorized pushes** during autonomous runs
+- **72+ real pre-merge bugs intercepted at \$0.00 external cost** by Cross-Model Critics & per-stage independent Architect reviews
+- **95.24% runtime contract landing rate** achieved after eliminating silent fallbacks and instituting fail-closed post-evaluation telemetry gates
+- **Strict SSOT budget governance**: independent multi-provider lifetime caps enforced to 6 decimal places with authorized top-up audit trails, zero cross-pool subsidy, and external non-RSI spend reconciliation
 
 Every module in `ratchetloop/` generalizes those exact production-hardened mechanisms to work out of the box on **any repository in any programming language**.
 
@@ -218,22 +230,25 @@ Every command prints structured UTF-8 JSON (except `memory recall`, which output
 | `ratchet init --target <repo> --dir <cp>` | Scaffold a complete Twin-Repo Control Plane (`constitution/`, `memory/`, `evolving/`, Git init, FTS5 index) |
 | `ratchet install-skill [--workspace <dir>]` | Install `SKILL.md` into `.agents/skills/ratchetloop/SKILL.md` |
 | `ratchet status` | Report control-plane paths, disk floor, `evolving/` line caps, and budget ledger |
-| `ratchet memory rebuild` / `recall --query ...` | Rebuild SQLite WAL+FTS5 index (`<1s`) and emit deterministic `<4 KB` `MemoryBrief` with staleness flags |
+| `ratchet memory rebuild` / `freshness` / `recall --query ...` | Rebuild or verify SQLite WAL+FTS5 source-fingerprint freshness (`<1s`) and emit auto-healed `<4 KB` `MemoryBrief` |
 | `ratchet loop check-plan --plan <md>` | Enforce Phase B/C gate (5-Whys depth $\ge 3$, Broken Invariant, Counterfactual plan, $\ge 2$ Cross-Domain lenses) |
 | `ratchet loop check-evolving` | Enforce hard 1-in-1-out line caps (`guidelines.md <= 200L`, `critic_checklist.md <= 100L`) |
 | `ratchet loop mdl-score --input-json <file>` | Compute $\Delta U_{\text{net}} = \sum w_i \Delta m_i - \lambda \cdot \mathrm{MDL}(\Delta c)$ accept/reject ratchet verdict |
 | `ratchet sandbox create --id <id> --base <ref>` | Create short-path isolated Git worktree with safe NTFS junction / POSIX symlink mounting |
 | `ratchet sandbox remove --id <id>` | Unlink all junctions/symlinks FIRST, then safely remove worktree |
 | `ratchet sandbox check-cmd "<cmd>"` | Test a Builder command against forbidden binaries, git mutations, ports, and hosts |
-| `ratchet funnel --repo <path> --tier all --base-ref HEAD` | Run config-driven `V0` (symbol locks, test-tamper AST guard, LOC cap, LF check) + `V1` checks |
+| `ratchet funnel --repo <path> --tier all --base-ref HEAD` | Run config-driven `V0` (symbol locks, test-tamper AST guard, LOC cap, LF check, `isolation_boundaries`) + `V1` checks |
 | `ratchet hygiene check-staged --repo <path>` | Pre-commit firewall blocking binaries, NUL bytes, secrets, CRLF, heavy dirs, and size bloat |
 | `ratchet hygiene safe-gc --repo <path>` | Run safe `git gc --auto` (never `--prune=now` with linked worktrees) + `.git` growth alert |
 | `ratchet governor checkpoint-t0` / `commit-local` / `snapshot-pre-risky` / `rollback-reopt` | Local-only twin-repo Git checkpoints, hygienic commits, and non-destructive rollback preserving `memory/` |
-| `ratchet vote --tier major --author <id> --ballots-json <file>` | Tally sealed blind ballots with self-vote ban, recusal + delegate seating, and `VETO_SAFETY` |
-| `ratchet milestone verify --id MS-0001 --token <tok>` | Verify active `PRE_VALIDATION` dossier and SHA-256 cryptographic interlock token |
-| `ratchet gateway status` | Inspect monotonic multi-provider lifetime budget ledger |
+| `ratchet vote --tier major --author <id> --ballots-json <file>` | Tally model-locked sealed blind ballots (self-vote ban, anti-downgrade thinking check, recusal, `VETO_SAFETY`) |
+| `ratchet milestone verify` / `record-wave` / `sync-md` | Verify SHA-256 interlock, archive Architect-approved wave milestones, or idempotently sync standalone `MS-*.md` dossiers |
+| `ratchet gateway status` / `topup` / `record-direct-spend` / `reconcile-external` / `exec` | SSOT multi-provider budget lifecycle, authorized cap top-ups, external spend attribution, and zero-key metered command exec |
+| `ratchet telemetry check --eval-dir <dir>` | Fail-closed runtime contract gate blocking high fallback rates, silent fallbacks (`0 WARN`), and empty decisive summaries |
+| `ratchet distill verify --dossier <json>` | Validate dual-examiner arbitration, general non-hardcoded cognitive strategy mappings, and per-stage Architect `APPROVED` certs |
+| `ratchet delivery audit --repo <path> --spec <yaml>` | Phase-F read-only audit of branch promotion parity, LAN vs loopback-only port bindings, and `<5ms` ZIP `release.json` parity |
 | `ratchet vcr inspect --cassette <jsonl>` | Summarize recorded clean 2xx records and wire policy compliance in a VCR cassette |
-| `ratchet sentinel --reap-stale --rotate-runs` | Enforce disk hard floor, reap stale worktrees (link-safe), prune build caches, rotate old artifacts |
+| `ratchet sentinel --reap-stale --rotate-runs --prune-eval-caches` | Enforce disk hard floor, reap stale worktrees (link-safe), prune build caches & ephemeral eval media while preserving audit JSON/MD |
 | `ratchet decontaminate --fixture <json> --holdout-ids ...` | Scan Dev fixtures for holdout IDs, hashes, PII, and span collisions |
 
 ---
@@ -274,26 +289,29 @@ assert cert["certified"] is True
 RatchetLoop/
 ├── ratchetloop/
 │   ├── config.py             # Unified ControlPlaneConfig & constitutional YAML loader
-│   ├── loop_gate.py          # 5-Phase Anti-Rushing blueprint auditor, evolving caps & MDL calculator
+│   ├── loop_gate.py          # 6-Phase Anti-Rushing blueprint auditor, evolving caps & MDL calculator
 │   ├── governor.py           # Twin-repo Git checkpoints (T0-T4), ratchet squash-merge & non-destructive rollback
 │   ├── git_hygiene.py        # Pre-commit anti-bloat, binary/NUL, secret/PII, LF-integrity firewall & safe GC
 │   ├── sandbox.py            # Short-path Git worktrees, cross-platform link safety, env scrubber & cmd firewall
-│   ├── disk_sentinel.py      # Disk hard-floor monitor, stale worktree reaper, cache pruner & artifact rotator
-│   ├── funnel.py             # Config-driven V0/V1 verification funnel (symbol locks, test-tamper AST guard, LOC)
-│   ├── admission_vote.py     # Sealed blind voting engine (self-vote ban, recusal, delegates, safety veto)
-│   ├── milestone_ledger.py   # Append-only MS-XXXX dossiers, MILESTONES.md index & SHA-256 gateway interlock
-│   ├── val_gateway.py        # Loopback N-provider LLM metering gateway (ephemeral nonces, SSE, VCR capture)
+│   ├── disk_sentinel.py      # Disk hard-floor monitor, worktree reaper, build-cache & eval-media cache pruner
+│   ├── funnel.py             # Config-driven V0/V1 funnel (symbol locks, test-tamper AST, LOC, isolation boundaries)
+│   ├── admission_vote.py     # Model-locked sealed blind voting (self-vote ban, anti-downgrade, recusal, safety veto)
+│   ├── milestone_ledger.py   # Append-only MS-XXXX dossiers, wave archival, Markdown sync & SHA-256 interlock
+│   ├── val_gateway.py        # Loopback N-provider metering gateway, SSOT topup/reconcile/exec & VCR capture
+│   ├── telemetry_gate.py     # Fail-closed post-eval telemetry & anti-silent-fallback contract gate (v0.2.0)
+│   ├── cognitive_distill.py  # Dual-examiner arbitration, strategy distillation & Architect review certs (v0.2.0)
+│   ├── delivery_audit.py     # Phase-F read-only branch, LAN/loopback exposure & zero-extract ZIP parity audit (v0.2.0)
 │   ├── vcr_replay.py         # Offline 0-cost fail-closed OpenAI/SSE VCR replay server (4-tier matcher)
 │   ├── oracle.py             # Double-blind evidence sanitizer, Cohen's kappa/bootstrap CI/Gwet's AC1, 8-gate cert
 │   ├── decontamination.py    # Zero-leakage holdout decontamination firewall & archetype deduplication
-│   ├── memory_recall.py      # 4-tier long-horizon memory SQLite WAL+FTS5 indexer & <4KB stale-aware recall
+│   ├── memory_recall.py      # 4-tier long-horizon memory SQLite WAL+FTS5 auto-healing indexer & <4KB recall
 │   ├── scaffold.py           # `ratchet init` project scaffolder & `ratchet install-skill`
 │   ├── cli.py                # Unified `ratchet` CLI
-│   ├── templates/            # 12 universal YAML/Markdown constitutional templates
+│   ├── templates/            # 12 universal YAML/Markdown constitutional templates (CR-RSI v2)
 │   └── skills/ratchetloop/   # Drop-in Agent SKILL.md
 ├── docs/                     # Paradigm treatise, Architecture, Playbook & Configuration Reference
 ├── examples/                 # Self-contained quickstart demo, sample ballots & VCR cassette
-└── tests/                    # Comprehensive cross-platform pytest suite (24 tests)
+└── tests/                    # Comprehensive cross-platform pytest suite
 ```
 
 ---

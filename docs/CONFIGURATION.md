@@ -34,7 +34,8 @@ Declarative V0/V1 verification suite:
 
 - `enable_test_tamper_guard`: Blocks test deletions and `@pytest.mark.skip` / `t.Skip` / `.skip(` / `#[ignore]` injections in unified diffs.
 - `symbol_locks`: List of `{ path, required_regex, forbidden_regex }` checked on every V0 run.
-- `max_file_loc`: `{ max_loc, include_globs, exclude_globs }` preventing monolithic file growth.
+- `max_file_loc`: `{ max_loc, include_globs, exclude_globs }` preventing monolithic file growth (automatically skips `@generated` / `Code generated ... DO NOT EDIT` files).
+- `isolation_boundaries`: List of `{ name, mode_a_globs, mode_b_globs, protected_globs, forbidden_symbols, waiver_marker }` enforcing strict decoupling across twin execution modes (e.g. Cloud vs Local).
 - `lf_strict_globs`: Hash-sensitive files verified for zero CRLF/NUL bytes.
 - `forbidden_diff_patterns`: List of `{ name, regex }` scanned across newly added `+` lines in the diff.
 - `v0_commands` & `v1_commands`: List of `{ name, command, cwd, timeout_sec }` run inside the scrubbed sandbox environment.
@@ -43,6 +44,8 @@ Declarative V0/V1 verification suite:
 Configures separation-of-powers blind admission panels:
 
 - `voting_protocol.forbid_builder_self_voting`: Rejects any ballot from `patch_author`.
+- `voting_protocol.forbid_downgraded_models`: Blocks empty or downgraded thinking-tier model names (`-low`, `-medium`, `-minimal`, `-off`, `-disabled`, `flash-lite`).
+- `voting_protocol.enforce_seat_model_binding`: When a roster seat declares `required_model` (or `model`), enforces exact (or `*` prefix) matching on submitted ballots.
 - `voting_protocol.mandatory_recusal`: Seat forced to recuse when authoring a patch (`applies_to_seat`) plus `alternate_delegate_pool`.
 - `panels.minor_v2_smoke_panel` & `panels.major_v2_full_panel`: `seats_total`, `quorum_approve_min`, `quorum_approve_min_on_recusal_without_delegate`, `max_vetoes_allowed`, and `roster`.
 

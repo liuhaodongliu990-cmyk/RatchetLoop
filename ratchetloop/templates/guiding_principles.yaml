@@ -1,4 +1,4 @@
-schema_version: "ratchetloop.guiding_principles/v1"
+schema_version: "ratchetloop.guiding_principles/v2"
 
 first_principles_contract:
   require_5_whys_chain_min_depth: 3
@@ -36,3 +36,9 @@ rolling_retrospective_contract:
     repeat_root_cause_rate_max: 0.10
     track_rework_cost_ratio: true
     track_tier3_to_tier1_promotion_rate: true
+
+uniform_full_depth_thinking_contract:
+  forbid_evidence_value_compute_downgrade: true
+  rationale: "Upstream reasoning errors cascade multiplicatively downstream; never downgrade reasoning depth mid-pipeline."
+  require_independent_architect_signoff_per_stage: true
+  forbid_silent_fallback_without_warn_log: true

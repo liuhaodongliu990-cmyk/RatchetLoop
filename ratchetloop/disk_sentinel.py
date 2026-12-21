@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import fnmatch
 import io
 import os
 import shutil
@@ -340,3 +341,143 @@ def rotate_run_artifacts(
             deleted.append(str(item))
 
     return {"offloaded": offloaded, "deleted": deleted}
+
+
+DEFAULT_EPHEMERAL_WORK_DIR_NAMES: Tuple[str, ...] = ("work", "autoreview_work", "tmp_frames")
+DEFAULT_HEAVY_MEDIA_EXTENSIONS: Tuple[str, ...] = (
+    ".mp4", ".avi", ".mov", ".mkv", ".wav", ".flac", ".png", ".jpg", ".jpeg", ".webp", ".bmp",
+)
+DEFAULT_PRESERVE_AUDIT_EXTENSIONS: Tuple[str, ...] = (
+    ".json", ".jsonl", ".md", ".txt", ".yaml", ".yml", ".csv", ".sha256",
+)
+DEFAULT_PROTECTED_DIR_NAMES: Tuple[str, ...] = (
+    "holdout_eval", "golden_baselines", "releases", "deliverables",
+)
+DEFAULT_HEAVY_MEDIA_DIR_GLOBS: Tuple[str, ...] = (
+    "*expert_packets*", "*blind_packets*", "*frame_cache*", "*tmp_media*",
+)
+
+
+def prune_ephemeral_eval_caches(
+    roots: Iterable[Path],
+    *,
+    stale_hours: float = 12.0,
+    work_dir_names: Iterable[str] = DEFAULT_EPHEMERAL_WORK_DIR_NAMES,
+    heavy_media_dir_globs: Iterable[str] = DEFAULT_HEAVY_MEDIA_DIR_GLOBS,
+    heavy_media_extensions: Iterable[str] = DEFAULT_HEAVY_MEDIA_EXTENSIONS,
+    preserve_extensions: Iterable[str] = DEFAULT_PRESERVE_AUDIT_EXTENSIONS,
+    protected_dir_names: Iterable[str] = DEFAULT_PROTECTED_DIR_NAMES,
+    guard_process_names: Iterable[str] = (),
+    active_processes: Optional[Iterable[str]] = None,
+    dry_run: bool = False,
+    now_ts: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Prune stale scratch `work/` dirs and heavy staging media while preserving 100% of audit text artifacts."""
+    now = time.time() if now_ts is None else now_ts
+    cutoff = now - (stale_hours * 3600.0)
+    work_names = {n.strip().lower() for n in work_dir_names if n.strip()}
+    media_globs = [g.strip().lower() for g in heavy_media_dir_globs if g.strip()]
+    media_exts = {e.strip().lower() for e in heavy_media_extensions if e.strip()}
+    keep_exts = {e.strip().lower() for e in preserve_extensions if e.strip()}
+    protected = {p.strip().lower() for p in protected_dir_names if p.strip()}
+
+    active = list(active_processes) if active_processes is not None else list_active_processes(guard_process_names)
+    if active:
+        return {
+            "dry_run": dry_run,
+            "skipped_due_to_active_processes": True,
+            "active_guard_processes": active,
+            "removed_files": 0,
+            "removed_dirs": 0,
+            "reclaimed_bytes": 0,
+            "preserved_audit_files": 0,
+            "candidates": [],
+        }
+
+    removed_files = 0
+    removed_dirs = 0
+    reclaimed_bytes = 0
+    preserved_audit_files = 0
+    candidates: List[str] = []
+
+    def _is_protected(p: Path) -> bool:
+        return any(part.lower() in protected for part in p.parts)
+
+    def _in_heavy_media_dir(p: Path) -> bool:
+        return any(fnmatch.fnmatch(part.lower(), g) for part in p.parts for g in media_globs)
+
+    for raw_root in roots:
+        root = Path(raw_root)
+        if not root.is_dir() or is_link_or_reparse_point(root) or _is_protected(root):
+            continue
+
+        # Walk top-down without crossing symlinks/junctions
+        stack: List[Tuple[Path, bool]] = [(root, False)]
+        dirs_to_cleanup: List[Path] = []
+        while stack:
+            cur, inside_work = stack.pop()
+            if _is_protected(cur) or is_link_or_reparse_point(cur):
+                continue
+            try:
+                with os.scandir(cur) as it:
+                    entries = list(it)
+            except OSError:
+                continue
+
+            for entry in entries:
+                ep = Path(entry.path)
+                try:
+                    if entry.is_symlink() or is_link_or_reparse_point(ep):
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        if _is_protected(ep):
+                            continue
+                        is_work = inside_work or (entry.name.lower() in work_names)
+                        stack.append((ep, is_work))
+                        if is_work:
+                            dirs_to_cleanup.append(ep)
+                        continue
+                    if not entry.is_file(follow_symlinks=False):
+                        continue
+
+                    ext = ep.suffix.lower()
+                    if ext in keep_exts:
+                        preserved_audit_files += 1
+                        continue
+
+                    should_prune = inside_work or (ext in media_exts and _in_heavy_media_dir(ep.parent))
+                    if not should_prune:
+                        continue
+                    st = entry.stat(follow_symlinks=False)
+                    if st.st_mtime > cutoff:
+                        continue
+
+                    reclaimed_bytes += st.st_size
+                    removed_files += 1
+                    candidates.append(str(ep))
+                    if not dry_run:
+                        ep.unlink(missing_ok=True)
+                except OSError:
+                    continue
+
+        if not dry_run:
+            # Remove now-empty scratch work directories deepest-first
+            for d in sorted(dirs_to_cleanup, key=lambda p: len(p.parts), reverse=True):
+                try:
+                    if d.is_dir() and not any(d.iterdir()):
+                        d.rmdir()
+                        removed_dirs += 1
+                except OSError:
+                    continue
+
+    return {
+        "dry_run": dry_run,
+        "skipped_due_to_active_processes": False,
+        "active_guard_processes": [],
+        "removed_files": removed_files,
+        "removed_dirs": removed_dirs,
+        "reclaimed_bytes": reclaimed_bytes,
+        "reclaimed_mb": round(reclaimed_bytes / (1024 ** 2), 3),
+        "preserved_audit_files": preserved_audit_files,
+        "candidates": candidates[:50],
+    }

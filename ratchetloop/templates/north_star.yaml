@@ -1,4 +1,4 @@
-schema_version: "ratchetloop.north_star/v1"
+schema_version: "ratchetloop.north_star/v2"
 project_name: "{{PROJECT_NAME}}"
 target_repo: "{{TARGET_REPO}}"
 integration_branch: "ratchet/main"
@@ -23,6 +23,10 @@ hard_invariants:
   decontamination_firewall_clean: true
   pii_and_secret_leak_zero: true
   forbid_auto_git_push: true
+  uniform_full_depth_thinking_lock: true
+  forbid_silent_fallback_degradation: true
+  require_per_stage_architect_review: true
+  phase_f_delivery_audit_required: true
 
 # Independent per-provider metered validation budgets (zero cross-pool subsidy).
 validation_budget_constitution:

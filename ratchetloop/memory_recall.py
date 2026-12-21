@@ -13,6 +13,7 @@ target-repo files have changed since the item's `valid_at_commit_sha`.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sqlite3
@@ -23,6 +24,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 MAX_MEMORY_BRIEF_BYTES = 4000
 TOKEN_EXTRACT_RE = re.compile(r"[A-Za-z0-9_]+|[\u4e00-\u9fff]{2,}")
+ORPHAN_MS_STEM_RE = re.compile(r"^(MS-\d{4})(?=[^0-9]|$)")
 FILE_EXTS_FOR_STALENESS = (
     ".py", ".go", ".rs", ".ts", ".tsx", ".js", ".jsx", ".java", ".kt", ".c", ".cc", ".cpp", ".h", ".yaml", ".yml", ".json", ".toml", ".sql"
 )
@@ -60,7 +62,94 @@ def _connect_fts_db(db_path: Path) -> sqlite3.Connection:
         );
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS index_meta (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
+        """
+    )
     return conn
+
+
+def _iter_memory_source_files(memory_dir: Path) -> List[Path]:
+    """Return sorted list of all Git-tracked L1-L3 source files contributing to the FTS5 index."""
+    files: List[Path] = []
+    for fixed in (
+        memory_dir / "decisions_adr.jsonl",
+        memory_dir / "graveyard.jsonl",
+        memory_dir / "milestones" / "milestones.jsonl",
+    ):
+        if fixed.is_file():
+            files.append(fixed)
+    ms_dir = memory_dir / "milestones"
+    if ms_dir.is_dir():
+        files.extend(sorted(p for p in ms_dir.glob("MS-*.md") if p.is_file()))
+    for sub in ("adrs", "entity_cards", "rfcs", "plans", "retrospectives", "handoffs"):
+        d = memory_dir / sub
+        if d.is_dir():
+            files.extend(sorted(p for p in d.glob("*.md") if p.is_file()))
+    return sorted(files, key=lambda p: p.relative_to(memory_dir).as_posix())
+
+
+def compute_memory_source_fingerprint(memory_dir: Path) -> str:
+    """Compute a deterministic SHA-256 fingerprint over all indexed L1-L3 source files."""
+    h = hashlib.sha256()
+    if not memory_dir.is_dir():
+        return h.hexdigest()
+    for fp in _iter_memory_source_files(memory_dir):
+        try:
+            st = fp.stat()
+            rel = fp.relative_to(memory_dir).as_posix()
+            h.update(f"{rel}|{st.st_size}|{st.st_mtime_ns}\n".encode("utf-8"))
+        except OSError:
+            continue
+    return h.hexdigest()
+
+
+def check_memory_index_freshness(
+    memory_dir: Path,
+    *,
+    db_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Detect whether `memory_index.sqlite` is missing or stale relative to L1-L3 source files."""
+    idx_path = (memory_dir / "memory_index.sqlite") if db_path is None else Path(db_path)
+    current_fp = compute_memory_source_fingerprint(memory_dir)
+    if not idx_path.is_file():
+        return {
+            "fresh": False,
+            "reason": "index_missing",
+            "db_exists": False,
+            "stored_fingerprint": "",
+            "current_fingerprint": current_fp,
+            "indexed_docs": 0,
+        }
+    try:
+        conn = _connect_fts_db(idx_path)
+        row = conn.execute("SELECT value FROM index_meta WHERE key = 'source_fingerprint';").fetchone()
+        cnt_row = conn.execute("SELECT COUNT(*) AS cnt FROM memory_docs;").fetchone()
+        conn.close()
+        stored_fp = str(row["value"]) if row else ""
+        indexed_docs = int(cnt_row["cnt"]) if cnt_row else 0
+    except sqlite3.Error as exc:
+        return {
+            "fresh": False,
+            "reason": f"index_corrupt:{exc}",
+            "db_exists": True,
+            "stored_fingerprint": "",
+            "current_fingerprint": current_fp,
+            "indexed_docs": 0,
+        }
+    is_fresh = bool(stored_fp) and (stored_fp == current_fp)
+    return {
+        "fresh": is_fresh,
+        "reason": "up_to_date" if is_fresh else ("missing_fingerprint" if not stored_fp else "source_fingerprint_changed"),
+        "db_exists": True,
+        "stored_fingerprint": stored_fp,
+        "current_fingerprint": current_fp,
+        "indexed_docs": indexed_docs,
+    }
 
 
 def rebuild_memory_index(
@@ -137,8 +226,9 @@ def rebuild_memory_index(
             rows_to_insert.append((doc_id, "L2", "graveyard", status, title, refs, valid_sha, summary))
             counts["graveyard"] += 1
 
-    # 4. L2 Milestones (`memory/milestones/milestones.jsonl`)
+    # 4. L2 Milestones (`memory/milestones/milestones.jsonl` + orphan `MS-*.md`)
     ms_jsonl = memory_dir / "milestones" / "milestones.jsonl"
+    indexed_ms_ids: set[str] = set()
     if ms_jsonl.is_file():
         ms_map: Dict[str, Dict[str, Any]] = {}
         for line in ms_jsonl.read_text(encoding="utf-8").splitlines():
@@ -149,6 +239,7 @@ def rebuild_memory_index(
             if mid:
                 ms_map.setdefault(mid, {}).update(obj)
         for mid, st in sorted(ms_map.items()):
+            indexed_ms_ids.add(mid)
             verdict = str(st.get("final_verdict") or st.get("status", ""))
             refs = " ".join(str(x) for x in st.get("touched_files", []))
             summary = f"Tier={st.get('update_tier')} Verdict={verdict} RootCause={st.get('root_cause_chain', '')}"
@@ -157,8 +248,28 @@ def rebuild_memory_index(
             )
             counts["milestone"] += 1
 
-    # 5. L1 RFCs, L2 Plans & Retrospectives, L3 Handoffs
+    ms_dir = memory_dir / "milestones"
+    if ms_dir.is_dir():
+        for md_file in sorted(ms_dir.glob("MS-*.md")):
+            m = ORPHAN_MS_STEM_RE.match(md_file.stem)
+            if not m:
+                continue
+            mid = m.group(1)
+            if mid in indexed_ms_ids:
+                continue
+            indexed_ms_ids.add(mid)
+            text = md_file.read_text(encoding="utf-8", errors="replace")
+            heading = next(
+                (ln.lstrip("# ").strip() for ln in text.splitlines() if ln.strip().startswith("#")),
+                md_file.stem,
+            )
+            compact = " ".join(ln.strip() for ln in text.splitlines() if ln.strip())[:600]
+            rows_to_insert.append((mid, "L2", "milestone", "orphan_md", heading, md_file.stem, "", compact))
+            counts["milestone"] += 1
+
+    # 5. L1 Markdown ADRs & RFCs, L2 Plans & Retrospectives, L3 Handoffs
     for sub_name, kind, tier in (
+        ("adrs", "adr", "L1"),
         ("rfcs", "rfc", "L1"),
         ("plans", "plan", "L2"),
         ("retrospectives", "retrospective", "L2"),
@@ -176,6 +287,7 @@ def rebuild_memory_index(
                 rows_to_insert.append((f"{kind.upper()}:{md_file.stem}", tier, kind, "active", heading, md_file.stem, "", compact))
                 counts[kind] += 1
 
+    fingerprint = compute_memory_source_fingerprint(memory_dir)
     with conn:
         conn.execute("DELETE FROM memory_docs;")
         conn.execute("DELETE FROM memory_fts;")
@@ -188,9 +300,19 @@ def rebuild_memory_index(
                 "INSERT INTO memory_fts (doc_id, kind, title, refs_text, summary) VALUES (?, ?, ?, ?, ?);",
                 (row[0], row[2], row[4], row[5], row[7]),
             )
+        conn.execute(
+            "INSERT OR REPLACE INTO index_meta (key, value) VALUES ('source_fingerprint', ?);",
+            (fingerprint,),
+        )
     conn.close()
     elapsed_ms = round((time.monotonic() - t0) * 1000.0, 2)
-    return {"db_path": str(idx_path), "total_indexed": len(rows_to_insert), "counts": counts, "elapsed_ms": elapsed_ms}
+    return {
+        "db_path": str(idx_path),
+        "total_indexed": len(rows_to_insert),
+        "counts": counts,
+        "source_fingerprint": fingerprint,
+        "elapsed_ms": elapsed_ms,
+    }
 
 
 def _check_staleness(valid_at_sha: str, refs_text: str, target_repo: Optional[Path]) -> bool:
@@ -243,8 +365,11 @@ def build_memory_brief(
 ) -> Dict[str, Any]:
     """Deterministically recall relevant ADRs, Entity Cards, and Graveyard lessons under `<4 KB`."""
     idx_path = (memory_dir / "memory_index.sqlite") if db_path is None else Path(db_path)
-    if not idx_path.is_file():
+    freshness = check_memory_index_freshness(memory_dir, db_path=idx_path)
+    auto_rebuilt = False
+    if not freshness["fresh"]:
         rebuild_memory_index(memory_dir=memory_dir, db_path=idx_path)
+        auto_rebuilt = True
 
     tokens: List[str] = []
     seen_tok: set[str] = set()
@@ -315,4 +440,5 @@ def build_memory_brief(
         "max_bytes": max_bytes,
         "recalled_ids": recalled_ids,
         "stale_flagged_ids": stale_flagged_ids,
+        "auto_rebuilt_index": auto_rebuilt,
     }

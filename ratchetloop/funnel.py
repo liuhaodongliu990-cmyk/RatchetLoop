@@ -203,12 +203,18 @@ def check_test_tamper_guard(
     )
 
 
+def _is_generated_source(text: str) -> bool:
+    head = "\n".join(text.splitlines()[:8])
+    return ("Code generated" in head and "DO NOT EDIT" in head) or "@generated" in head
+
+
 def check_max_file_loc(
     repo: Path,
     *,
     include_globs: Sequence[str],
     max_loc: int,
     exclude_globs: Sequence[str] = ("*test*", ".git/*", "node_modules/*", "__pycache__/*"),
+    skip_generated: bool = True,
 ) -> CheckResult:
     """Enforce monolith-autophagy LOC ceiling across production source files."""
     t0 = time.perf_counter()
@@ -223,8 +229,11 @@ def check_max_file_loc(
             continue
         if not any(fnmatch.fnmatch(rel, inc) or fnmatch.fnmatch(fp.name, inc) for inc in include_globs):
             continue
+        content = fp.read_text(encoding="utf-8", errors="replace")
+        if skip_generated and _is_generated_source(content):
+            continue
         scanned += 1
-        lines = len(fp.read_text(encoding="utf-8", errors="replace").splitlines())
+        lines = len(content.splitlines())
         if lines > max_loc:
             offenders.append({"path": rel, "lines": lines, "max_loc": max_loc})
 
@@ -237,6 +246,68 @@ def check_max_file_loc(
         summary=f"Scanned {scanned} source file(s) against <= {max_loc} LOC ceiling; {len(offenders)} offender(s)",
         status="pass" if not offenders else "fail",
         details={"offenders": offenders},
+    )
+
+
+def check_isolation_boundaries(
+    repo: Path,
+    rules: Sequence[Dict[str, Any]],
+    *,
+    touched_files: Sequence[str] = (),
+    unified_diff: str = "",
+) -> CheckResult:
+    """Enforce cross-mode / execution-path isolation boundaries (e.g. Cloud vs Local, Prod vs Edge)."""
+    t0 = time.perf_counter()
+    violations: List[str] = []
+
+    def _matches_any(path: str, globs: Sequence[str]) -> bool:
+        base = Path(path).name
+        return any(fnmatch.fnmatch(path, g) or fnmatch.fnmatch(base, g) for g in globs)
+
+    for rule in rules:
+        if not isinstance(rule, dict):
+            continue
+        name = str(rule.get("name") or "isolation_rule")
+        exclude_globs = tuple(rule.get("exclude_globs") or ("*test*", ".git/*", "node_modules/*", "__pycache__/*"))
+
+        # 1. Dual-mode simultaneous diff guard
+        mode_a = tuple(rule.get("mode_a_globs") or ())
+        mode_b = tuple(rule.get("mode_b_globs") or ())
+        waiver_marker = str(rule.get("waiver_marker") or "").strip()
+        if mode_a and mode_b and not rule.get("allow_dual_mode_diff", False):
+            touched_a = [p for p in touched_files if _matches_any(p, mode_a) and not _matches_any(p, exclude_globs)]
+            touched_b = [p for p in touched_files if _matches_any(p, mode_b) and not _matches_any(p, exclude_globs)]
+            has_waiver = bool(waiver_marker) and (waiver_marker in unified_diff)
+            if touched_a and touched_b and not has_waiver:
+                violations.append(
+                    f"{name}: single diff touches both mode_a ({touched_a[:3]}) and mode_b ({touched_b[:3]}) without waiver"
+                )
+
+        # 2. Protected-mode forbidden symbol reference guard
+        protected = tuple(rule.get("protected_globs") or ())
+        forbidden_syms = [str(s) for s in (rule.get("forbidden_symbols") or ()) if str(s).strip()]
+        if protected and forbidden_syms:
+            compiled = [re.compile(sym) for sym in forbidden_syms]
+            for fp in repo.rglob("*"):
+                if not fp.is_file():
+                    continue
+                rel = fp.relative_to(repo).as_posix()
+                if _matches_any(rel, exclude_globs) or not _matches_any(rel, protected):
+                    continue
+                text = fp.read_text(encoding="utf-8", errors="replace")
+                for sym, rx in zip(forbidden_syms, compiled):
+                    if rx.search(text):
+                        violations.append(f"{name}: {rel} references forbidden cross-mode symbol {sym!r}")
+
+    elapsed = time.perf_counter() - t0
+    return CheckResult(
+        name="v0_isolation_boundaries",
+        tier="v0",
+        passed=len(violations) == 0,
+        elapsed_sec=round(elapsed, 3),
+        summary=f"Verified {len(rules)} isolation boundary rule(s); {len(violations)} violation(s)",
+        status="pass" if not violations else "fail",
+        details={"violations": violations},
     )
 
 
@@ -344,6 +415,16 @@ def run_verification_funnel(
 
         if funnel_config.get("lf_strict_globs"):
             checks.append(check_lf_integrity(repo, funnel_config["lf_strict_globs"]))
+
+        if funnel_config.get("isolation_boundaries"):
+            checks.append(
+                check_isolation_boundaries(
+                    repo,
+                    funnel_config["isolation_boundaries"],
+                    touched_files=touched,
+                    unified_diff=diff_text,
+                )
+            )
 
         if funnel_config.get("forbidden_diff_patterns") and base_ref:
             checks.append(check_forbidden_diff_patterns(diff_text, funnel_config["forbidden_diff_patterns"]))

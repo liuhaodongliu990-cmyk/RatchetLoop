@@ -1,8 +1,10 @@
-schema_version: "ratchetloop.validation_voting/v1"
+schema_version: "ratchetloop.validation_voting/v2"
 
 voting_protocol:
   blind_sealed_ballot: true
   forbid_builder_self_voting: true
+  forbid_downgraded_models: true
+  enforce_seat_model_binding: true
   mandatory_recusal:
     applies_to_seat: "architect"
     alternate_delegate_pool: ["algo-analyst", "eval-analyst"]

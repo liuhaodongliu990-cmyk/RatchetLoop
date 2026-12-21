@@ -298,14 +298,27 @@ class VCRReplayServer:
         srv = self
 
         class _Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
             def do_POST(self) -> None:  # noqa: N802
-                n = int(self.headers.get("Content-Length", "0") or 0)
-                raw = self.rfile.read(n) if n > 0 else b""
+                raw_len = int(self.headers.get("Content-Length", "0") or 0)
+                if raw_len > 0:
+                    # Drain up to 16 MiB before responding to prevent Windows loopback TCP RST (WinError 10053)
+                    raw = self.rfile.read(min(raw_len, 16 * 1024 * 1024))
+                    remaining = raw_len - len(raw)
+                    while remaining > 0:
+                        chunk = self.rfile.read(min(remaining, 65536))
+                        if not chunk:
+                            break
+                        remaining -= len(chunk)
+                else:
+                    raw = b""
                 code, hdrs, body = srv.handle_post(self.path, raw)
                 self.send_response(code)
                 for hk, hv in hdrs.items():
                     self.send_header(hk, hv)
                 self.send_header("Content-Length", str(len(body)))
+                self.send_header("Connection", "close")
                 self.end_headers()
                 self.wfile.write(body)
 

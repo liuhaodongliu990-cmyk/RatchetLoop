@@ -1,6 +1,6 @@
 # RatchetLoop Operational Playbook
 
-Step-by-step guide to running disciplined 5-Phase Constitutional Ratchet Loops on any software repository.
+Step-by-step guide to running disciplined 6-Phase Constitutional Ratchet Loops (CR-RSI v2) on any software repository.
 
 ---
 
@@ -22,13 +22,13 @@ ratchet init \
 # 3. Lock T0 golden twin-repo baseline tags & create local `ratchet/main`
 ratchet --control-plane /path/to/my-app-ratchet governor checkpoint-t0
 
-# 4. (Optional) Install the Agent Skill so coding agents follow the 5-Phase protocol
+# 4. (Optional) Install the Agent Skill so coding agents follow the 6-Phase protocol
 ratchet install-skill --workspace /path/to/my-app
 ```
 
 ---
 
-## Running Wave N (The 5-Phase Loop)
+## Running Wave N (The 6-Phase Loop)
 
 ### Phase A — Empirical Capture
 Collect clean telemetry from `v(N-1)`: benchmark latencies, failing test buckets, VCR cassette stats, or holdout evaluation summaries. Check system health first:
@@ -84,14 +84,38 @@ ratchet --control-plane /path/to/my-app-ratchet loop check-plan \
      --author builder-a \
      --ballots-json ballots_wave01.json
    ```
-2. **Mint `MS-XXXX` Dossier & Run Gateway** (via Python API `start_pre_validation_milestone` + `ValidationMeteringGateway`) so real API keys never enter child processes and clean responses auto-record into a VCR cassette for future 0-cost V1 replays.
-3. **Evaluate MDL-Penalized Net Utility**:
+2. **Mint `MS-XXXX` Dossier & Run Zero-Key `gateway exec`**:
+   ```bash
+   ratchet --control-plane /path/to/my-app-ratchet gateway exec \
+     --milestone MS-0001 \
+     --slice-cap 5.0 \
+     --cassette memory/runs/ms0001_cassette.jsonl \
+     -- python run_eval.py
+   ```
+   Real API keys never enter child processes, clean responses auto-record into a VCR cassette, and authorized budget expansions are recorded cleanly via `ratchet gateway topup`.
+3. **Fail-Closed Runtime Telemetry Gate**:
+   ```bash
+   ratchet --control-plane /path/to/my-app-ratchet telemetry check \
+     --eval-dir ./outputs/ms0001 \
+     --max-fallback-rate 0.25 \
+     --gateway-log memory/val_gateway.jsonl
+   ```
+4. **Evaluate MDL-Penalized Net Utility & Archive Milestone**:
    ```bash
    ratchet --control-plane /path/to/my-app-ratchet loop mdl-score --input-json wave01_metrics.json
    ```
-4. **Accept or Roll Back Non-Destructively**:
-   - **Pass**: Squash-ratchet onto `ratchet/main` (`ratchet_squash_merge_worktree`), finalize `MS-XXXX`, remove worktree, update `decisions_adr.jsonl` / `evolving/`, rebuild FTS5 index, and verify `ratchet loop check-evolving`.
+5. **Accept or Roll Back Non-Destructively**:
+   - **Pass**: Squash-ratchet onto `ratchet/main` (`ratchet_squash_merge_worktree`), finalize `MS-XXXX` (or archive via `ratchet milestone record-wave`), remove worktree, update `decisions_adr.jsonl` / `evolving/`, verify `ratchet loop check-evolving`, and reclaim stale scratch media via `ratchet sentinel --prune-eval-caches --dry-run`.
    - **Fail**: Archive rejected worktree (`archive_rejected_worktree` saves `.patch` + logs `graveyard.jsonl`) OR run `ratchet governor rollback-reopt` to rewind code & `evolving/` while keeping `memory/` 100% intact.
+
+### Phase F — Last-Mile Delivery & Production Parity Gate (Read-Only)
+Before promoting `ratchet/main` $\rightarrow$ `main` or shipping a release bundle, verify branch parity, LAN vs loopback-only port bindings, and `<5ms` zero-extract ZIP `release.json` SHA-256 integrity:
+
+```bash
+ratchet --control-plane /path/to/my-app-ratchet delivery audit \
+  --repo /path/to/my-app \
+  --spec delivery_spec.yaml
+```
 
 ---
 

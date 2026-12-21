@@ -62,3 +62,14 @@ Whenever a defect class recurs or a Cross-Model Critic catches a subtle bug pre-
                       ▼  (highest permanence, 0.00 marginal cost)
   Tier 1: Deterministic Automated Gate     (V0 funnel lock, unit/fuzz test, hygiene rule)
 ```
+
+---
+
+## 4. CR-RSI v2 (v0.2.0) Axioms from 40-Wave Meta-Audits
+
+Extended multi-day autonomous runs revealed four second-order structural lessons now enforced natively in RatchetLoop v0.2.0:
+
+1. **Zero-Friction Governance Prevents Bypass**: Whenever routing an evaluation through a metering gateway requires boilerplate setup, operators and agents are tempted to bypass it. `ratchet gateway exec` makes the governed path a single scrubbed-env command, while `topup`, `record-direct-spend`, and `reconcile-external` eliminate sticky cap deadlocks and multi-user provider billing confusion.
+2. **Uniform Full-Depth Thinking (Anti-Downgrade Invariant)**: Allocating lower reasoning depth ("evidence-value compute downgrading") to seemingly simple upstream stages is mathematically dangerous: upstream errors propagate multiplicatively into every downstream stage. RatchetLoop v0.2.0 locks full-depth models across voting seats and stage review certificates.
+3. **Runtime Contract Gates Must Be Fail-Closed**: Passing static checks and unit tests does not prevent live pipelines from silently falling back on malformed LLM outputs. `telemetry_gate.py` blocks silent fallbacks (`fallback > 0` with `0 WARN` logs) and decisive verdicts lacking evidence summaries, while `funnel.py` enforces declarative cross-mode `isolation_boundaries`.
+4. **Phase-F Last-Mile Delivery Parity**: Autonomous engineering is incomplete if `ratchet/main` outpaces release packages or exposes internal databases on LAN interfaces. Read-only `delivery_audit.py` closes the loop from code commit to verified release archive in milliseconds.

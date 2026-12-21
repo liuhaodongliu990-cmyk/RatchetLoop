@@ -56,6 +56,7 @@ def init_control_plane(
         "constitution/holdout_eval",
         "evolving",
         "memory",
+        "memory/adrs",
         "memory/entity_cards",
         "memory/handoffs",
         "memory/milestones",

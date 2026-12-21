@@ -26,6 +26,40 @@ VALID_CHOICES: frozenset[str] = frozenset(
     }
 )
 
+# Uniform Full-Depth Thinking Invariant: downgraded/minimal thinking tiers cannot vote on safety gates.
+FORBIDDEN_DOWNGRADED_MODEL_MARKERS: tuple[str, ...] = (
+    "-low",
+    "_low",
+    "-medium",
+    "_medium",
+    "-minimal",
+    "_minimal",
+    "-off",
+    "_off",
+    "-disabled",
+    "_disabled",
+    "flash-lite",
+    "flash_lite",
+)
+
+
+def is_downgraded_model_name(model_name: str) -> bool:
+    """Return True if `model_name` indicates a downgraded thinking tier or lite model."""
+    low = model_name.strip().lower()
+    if not low:
+        return True
+    return any(marker in low for marker in FORBIDDEN_DOWNGRADED_MODEL_MARKERS)
+
+
+def _model_matches_binding(actual_model: str, required_model: str) -> bool:
+    act = actual_model.strip().lower()
+    req = required_model.strip().lower()
+    if not req:
+        return True
+    if req.endswith("*"):
+        return act.startswith(req[:-1])
+    return act == req
+
 
 class VotingGovernanceError(RuntimeError):
     """Raised when voting rules, recusal, or sealed ballot integrity are violated."""
@@ -95,10 +129,15 @@ def tally_admission_vote(
     for b in ballots:
         ag = b.agent.strip().lower()
         ch = b.choice.strip().upper()
+        mod = b.model.strip()
         if ch not in VALID_CHOICES:
             raise VotingGovernanceError(f"Invalid ballot choice {b.choice!r} from {b.agent}")
         if not b.rationale or not b.rationale.strip():
             raise VotingGovernanceError(f"Ballot from {b.agent} missing mandatory rationale")
+        if proto.get("forbid_downgraded_models", True) and is_downgraded_model_name(mod):
+            raise VotingGovernanceError(
+                f"Downgraded or empty model {b.model!r} forbidden for admission seat {b.agent!r}"
+            )
         if proto.get("forbid_builder_self_voting", True) and ag == author_norm:
             raise VotingGovernanceError(
                 f"Self-voting forbidden: patch author {patch_author!r} submitted a ballot!"
@@ -107,7 +146,13 @@ def tally_admission_vote(
             raise VotingGovernanceError(f"Duplicate ballot from agent {b.agent!r}")
 
         if ag in roster_by_agent:
-            pass
+            seat_cfg = roster_by_agent[ag]
+            required_mod = str(seat_cfg.get("required_model") or seat_cfg.get("model") or "").strip()
+            if proto.get("enforce_seat_model_binding", True) and required_mod:
+                if not _model_matches_binding(mod, required_mod):
+                    raise VotingGovernanceError(
+                        f"Seat {b.agent!r} requires model {required_mod!r}, got {mod!r}"
+                    )
         elif recused and ag in alternates and delegate_used is None:
             delegate_used = ag
         else:
@@ -116,7 +161,7 @@ def tally_admission_vote(
             )
 
         seen_agents.add(ag)
-        accepted_ballots.append(asdict(SealedBallot(ag, b.model.strip(), ch, b.rationale.strip())))
+        accepted_ballots.append(asdict(SealedBallot(ag, mod, ch, b.rationale.strip())))
 
     expected_seats = int(panel_cfg["seats_total"])
     quorum_min = int(panel_cfg["quorum_approve_min"])

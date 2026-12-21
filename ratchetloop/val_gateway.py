@@ -22,6 +22,7 @@ import http.server
 import json
 import os
 import secrets
+import subprocess
 import threading
 import time
 import urllib.error
@@ -33,6 +34,7 @@ from typing import Any, Callable, Dict, Iterable, Optional, Tuple
 import yaml
 
 from ratchetloop.milestone_ledger import verify_milestone_interlock
+from ratchetloop.sandbox import SandboxPolicy, build_scrubbed_env
 
 FORBIDDEN_400_SUBSTRINGS: Tuple[str, ...] = (
     "quota exceeded",
@@ -74,30 +76,39 @@ class ValBudgetLedger:
     ) -> None:
         self.ledger_path = Path(ledger_path)
         self._lock = threading.Lock()
-        self._state = self._load_or_init(profile_caps or {"primary": 25.0}, currency=currency)
+        self._state = self._load_or_init(profile_caps, currency=currency)
         self._inflight: Dict[str, float] = {k: 0.0 for k in self._state["profiles"]}
 
-    def _load_or_init(self, profile_caps: Dict[str, float], *, currency: str) -> Dict[str, Any]:
+    def _load_or_init(self, profile_caps: Optional[Dict[str, float]], *, currency: str) -> Dict[str, Any]:
         if self.ledger_path.exists():
             data = json.loads(self.ledger_path.read_text(encoding="utf-8"))
-            # Register any newly configured profile without modifying existing monotonic spend.
+            # Register any newly configured profile without modifying existing monotonic spend,
+            # and NEVER inject a phantom default 'primary' pool when opening an existing ledger with profile_caps=None.
             changed = False
-            for pk, cap in profile_caps.items():
+            for pk, cap in (profile_caps or {}).items():
+                cap_f = round(float(cap), 4)
                 if pk not in data.get("profiles", {}):
                     data.setdefault("profiles", {})[pk] = {
-                        "lifetime_cap": round(float(cap), 4),
+                        "lifetime_cap": cap_f,
                         "spent": 0.0,
                         "completed_requests": 0,
                         "total_tokens": 0,
                         "exhausted": False,
                     }
                     changed = True
+                else:
+                    existing_cap = float(data["profiles"][pk].get("lifetime_cap", 0.0))
+                    if cap_f > existing_cap + 1e-6:
+                        data["profiles"][pk]["lifetime_cap"] = cap_f
+                        data["profiles"][pk]["exhausted"] = float(data["profiles"][pk].get("spent", 0.0)) >= cap_f - 1e-6
+                        changed = True
             if changed:
                 self._persist_unlocked(data)
             return data
 
+        init_caps = profile_caps if profile_caps else {"primary": 25.0}
         profiles_map: Dict[str, Any] = {}
-        for pk, cap in profile_caps.items():
+        for pk, cap in init_caps.items():
             profiles_map[str(pk)] = {
                 "lifetime_cap": round(float(cap), 4),
                 "spent": 0.0,
@@ -107,12 +118,15 @@ class ValBudgetLedger:
             }
 
         init: Dict[str, Any] = {
-            "schema_version": "ratchetloop.val_budget_ledger/v1",
+            "schema_version": "ratchetloop.val_budget_ledger/v2",
             "currency": currency.upper(),
             "allow_cross_profile_subsidy": False,
             "updated_utc": _utc_now_iso(),
             "profiles": profiles_map,
             "global_freeze": False,
+            "topup_audit_log": [],
+            "direct_spend_log": [],
+            "external_spend_attribution": {},
         }
         self._persist_unlocked(init)
         return init
@@ -191,6 +205,150 @@ class ValBudgetLedger:
             p["total_tokens"] = int(p["total_tokens"]) + max(0, int(actual_tokens))
             self._persist_unlocked(self._state)
             return json.loads(json.dumps(self._state))
+
+    def apply_authorized_topup(
+        self,
+        profile_key: str,
+        new_lifetime_cap: float,
+        authorization_note: str,
+        *,
+        operator: str = "user",
+    ) -> Dict[str, Any]:
+        """Monotonically raise a profile's lifetime cap and recompute `exhausted`/`global_freeze`."""
+        note = authorization_note.strip()
+        if not note:
+            raise BudgetCapError("Authorized top-up requires a non-empty authorization_note")
+        new_cap = round(float(new_lifetime_cap), 4)
+        with self._lock:
+            if profile_key not in self._state["profiles"]:
+                raise BudgetCapError(f"Unknown profile for top-up: {profile_key!r}")
+            p = self._state["profiles"][profile_key]
+            old_cap = float(p["lifetime_cap"])
+            if new_cap <= old_cap + 1e-6:
+                raise BudgetCapError(
+                    f"Top-up must strictly increase cap for {profile_key!r}: new={new_cap} <= current={old_cap}"
+                )
+            p["lifetime_cap"] = new_cap
+            # Break sticky exhaustion lock when newly authorized budget exceeds spent!
+            p["exhausted"] = float(p["spent"]) >= new_cap - 1e-6
+            audit_entry = {
+                "utc": _utc_now_iso(),
+                "profile": profile_key,
+                "previous_cap": old_cap,
+                "new_cap": new_cap,
+                "delta": round(new_cap - old_cap, 4),
+                "operator": operator.strip() or "user",
+                "authorization_note": note,
+            }
+            self._state.setdefault("topup_audit_log", []).append(audit_entry)
+            self._persist_unlocked(self._state)
+            snap = json.loads(json.dumps(self._state))
+        return {
+            "profile": profile_key,
+            "previous_cap": old_cap,
+            "new_cap": new_cap,
+            "exhausted": snap["profiles"][profile_key]["exhausted"],
+            "global_freeze": snap["global_freeze"],
+            "remaining": round(max(0.0, new_cap - float(snap["profiles"][profile_key]["spent"])), 6),
+            "audit_entry": audit_entry,
+        }
+
+    def record_direct_spend(
+        self,
+        *,
+        milestone_id: str,
+        profile_key: str,
+        spent: float,
+        total_tokens: int,
+        completed_requests: int,
+        evidence_ref: str,
+        note: str = "",
+    ) -> Dict[str, Any]:
+        """Idempotently record verified direct-CLI / out-of-gateway evaluation spend."""
+        charge = float(spent)
+        if charge < 0.0:
+            raise BudgetCapError("Direct spend cannot be negative")
+        mid = milestone_id.strip()
+        ev_ref = evidence_ref.strip()
+        if not mid or not ev_ref:
+            raise BudgetCapError("record_direct_spend requires non-empty milestone_id and evidence_ref")
+
+        dedup_key = f"{mid}|{profile_key}|{ev_ref}"
+        with self._lock:
+            if profile_key not in self._state["profiles"]:
+                raise BudgetCapError(f"Unknown profile for direct spend: {profile_key!r}")
+            log = self._state.setdefault("direct_spend_log", [])
+            for existing in log:
+                if existing.get("dedup_key") == dedup_key:
+                    p = self._state["profiles"][profile_key]
+                    return {
+                        "already_recorded": True,
+                        "dedup_key": dedup_key,
+                        "profile": profile_key,
+                        "spent_total": float(p["spent"]),
+                        "lifetime_cap": float(p["lifetime_cap"]),
+                        "remaining": round(max(0.0, float(p["lifetime_cap"]) - float(p["spent"])), 6),
+                    }
+
+            p = self._state["profiles"][profile_key]
+            p["spent"] = round(float(p["spent"]) + charge, 6)
+            p["completed_requests"] = int(p["completed_requests"]) + max(0, int(completed_requests))
+            p["total_tokens"] = int(p["total_tokens"]) + max(0, int(total_tokens))
+            overrun = round(max(0.0, float(p["spent"]) - float(p["lifetime_cap"])), 6)
+            if overrun > 0.0:
+                p["unmetered_historical_overrun"] = overrun
+
+            entry = {
+                "utc": _utc_now_iso(),
+                "dedup_key": dedup_key,
+                "milestone_id": mid,
+                "profile": profile_key,
+                "spent": round(charge, 6),
+                "total_tokens": max(0, int(total_tokens)),
+                "completed_requests": max(0, int(completed_requests)),
+                "evidence_ref": ev_ref,
+                "note": note.strip(),
+            }
+            log.append(entry)
+            self._persist_unlocked(self._state)
+            return {
+                "already_recorded": False,
+                "dedup_key": dedup_key,
+                "profile": profile_key,
+                "spent_total": float(p["spent"]),
+                "lifetime_cap": float(p["lifetime_cap"]),
+                "remaining": round(max(0.0, float(p["lifetime_cap"]) - float(p["spent"])), 6),
+                "overrun": overrun,
+                "exhausted": bool(p["exhausted"]),
+            }
+
+    def reconcile_provider_balance(
+        self,
+        profile_key: str,
+        provider_reported_total_spent: float,
+        *,
+        note: str = "",
+    ) -> Dict[str, Any]:
+        """Reconcile provider dashboard spend to isolate external non-RatchetLoop usage without mutating RSI spend."""
+        reported = float(provider_reported_total_spent)
+        if reported < 0.0:
+            raise BudgetCapError("provider_reported_total_spent cannot be negative")
+        with self._lock:
+            if profile_key not in self._state["profiles"]:
+                raise BudgetCapError(f"Unknown profile for reconciliation: {profile_key!r}")
+            p = self._state["profiles"][profile_key]
+            ratchet_spent = float(p["spent"])
+            external_delta = round(max(0.0, reported - ratchet_spent), 6)
+            record = {
+                "utc": _utc_now_iso(),
+                "provider_reported_total_spent": round(reported, 6),
+                "ratchet_metered_spent": round(ratchet_spent, 6),
+                "external_non_ratchet_spend": external_delta,
+                "note": note.strip(),
+            }
+            self._state.setdefault("external_spend_attribution", {})[profile_key] = record
+            self._persist_unlocked(self._state)
+            return {"profile": profile_key, **record}
 
 
 def compute_token_cost(
@@ -671,7 +829,7 @@ class ValidationMeteringGateway:
         out_headers = {
             "Content-Type": headers.get("Content-Type", "application/json"),
             "Authorization": f"Bearer {real_key}",
-            "User-Agent": "RatchetLoop-Gateway/0.1",
+            "User-Agent": "RatchetLoop-Gateway/0.2",
         }
         t0 = time.monotonic()
         status_code = 502
@@ -933,3 +1091,110 @@ class ValidationMeteringGateway:
 
     def __exit__(self, *_exc: object) -> None:
         self.stop()
+
+
+def load_canonical_profile_caps(rate_card_path: Path) -> Dict[str, float]:
+    """Read authoritative per-profile lifetime caps from `constitution/rate_card.yaml`."""
+    if not rate_card_path.is_file():
+        return {}
+    raw = yaml.safe_load(rate_card_path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        return {}
+    profiles = raw.get("profiles")
+    if not isinstance(profiles, dict):
+        return {}
+    caps: Dict[str, float] = {}
+    for pk, cfg in profiles.items():
+        if not isinstance(cfg, dict):
+            continue
+        hc = cfg.get("lifetime_hard_cap")
+        val = None
+        if isinstance(hc, dict):
+            val = hc.get("max_cost", hc.get("rmb_equivalent_max"))
+        if val is None:
+            val = cfg.get("lifetime_cap")
+        if val is not None:
+            caps[str(pk)] = float(val)
+    return caps
+
+
+def run_command_through_gateway(
+    command: Iterable[str],
+    *,
+    milestone_id: str,
+    milestones_dir: Path,
+    profiles_yaml_path: Path,
+    ledger_path: Path,
+    gateway_log_path: Path,
+    cwd: Optional[Path] = None,
+    slice_cap: float = 5.00,
+    slice_max_requests: int = 100,
+    slice_max_tokens: int = 1_000_000,
+    interlock_token: Optional[str] = None,
+    cassette_path: Optional[Path] = None,
+    env_mapping: Optional[Dict[str, str]] = None,
+    sandbox_policy: Optional[SandboxPolicy] = None,
+    sandbox_gitconfig: Optional[Path] = None,
+    timeout_sec: int = 900,
+    request_policy_auditor: Optional[Callable[[bytes], Tuple[bool, str]]] = None,
+) -> Dict[str, Any]:
+    """Execute a child command inside a scrubbed env wired exclusively to a metered gateway."""
+    cmd_list = [str(c) for c in command]
+    if not cmd_list:
+        raise BudgetCapError("run_command_through_gateway requires a non-empty command")
+
+    t0 = time.monotonic()
+    with ValidationMeteringGateway(
+        milestone_id=milestone_id,
+        milestones_dir=milestones_dir,
+        profiles_yaml_path=profiles_yaml_path,
+        ledger_path=ledger_path,
+        gateway_log_path=gateway_log_path,
+        slice_cap=slice_cap,
+        slice_max_requests=slice_max_requests,
+        slice_max_tokens=slice_max_tokens,
+        interlock_token=interlock_token,
+        cassette_path=cassette_path,
+        request_policy_auditor=request_policy_auditor,
+    ) as gw:
+        env = build_scrubbed_env(sandbox_gitconfig=sandbox_gitconfig, policy=sandbox_policy)
+        env.update(gw.build_child_env(env_mapping=env_mapping))
+        try:
+            proc = subprocess.run(
+                cmd_list,
+                cwd=str(cwd) if cwd is not None else None,
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout_sec,
+                check=False,
+            )
+            exit_code = proc.returncode
+            stdout_tail = proc.stdout.splitlines()[-25:]
+            stderr_tail = proc.stderr.splitlines()[-25:]
+        except subprocess.TimeoutExpired as exc:
+            exit_code = 124
+            out_s = exc.stdout if isinstance(exc.stdout, str) else ""
+            err_s = exc.stderr if isinstance(exc.stderr, str) else ""
+            stdout_tail = out_s.splitlines()[-25:]
+            stderr_tail = [f"TIMEOUT after {timeout_sec}s", *err_s.splitlines()[-24:]]
+
+        return {
+            "milestone_id": milestone_id,
+            "command": cmd_list,
+            "exit_code": exit_code,
+            "elapsed_sec": round(time.monotonic() - t0, 3),
+            "session_requests": gw.session_requests,
+            "session_tokens": gw.session_tokens,
+            "session_spent_by_profile": dict(gw.session_spent_by_profile),
+            "session_tokens_by_profile": dict(gw.session_tokens_by_profile),
+            "budget_capped_tripped": gw.budget_capped_tripped,
+            "trip_reason": gw.trip_reason,
+            "policy_violations": gw.session_policy_violations,
+            "cassette_path": str(cassette_path) if cassette_path is not None else None,
+            "ledger_remaining": gw.ledger.remaining_map(),
+            "stdout_tail": stdout_tail,
+            "stderr_tail": stderr_tail,
+        }

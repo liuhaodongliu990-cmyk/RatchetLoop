@@ -21,12 +21,13 @@
 | 朴素 Agent 自进化循环的典型失效 | **RatchetLoop（宪章棘轮范式）** 的确定性工程解 |
 | :--- | :--- |
 | **Goodhart 刷分 / 自判崩塌**（Builder 删测试、加 `@skip`、放宽断言、给自己打高分） | **三权分立**：AST/Diff 测试防篡改守卫 + Layer-0 不可变符号锁 + 跨模型对抗红队（Critic）+ 密封盲投委员会（严禁作者自投、架构师强制回避、安全一票否决权 `VETO_SAFETY`）。 |
-| **盲目冒进与补丁堆砌**（不查根因直接改代码，同类 Bug 反复返工） | **反冒进五阶段闭环**：每轮更新前强制执行 **0 行代码**的 Phase B 深度复盘（第一性原理 $\ge 3$ 层 5-Whys、明确被破坏的不变量、反事实测试计划、$\ge 2$ 个跨学科视角），锁定 Phase C 蓝图并通过 `ratchet loop check-plan` 后方可写代码。 |
-| **预算失控与密钥泄露**（把真实云端 API Key 直接塞给子 Agent，无限重试烧钱） | **密码学里程碑互锁 + 本地回环计量网关**：真实 Key 永不进入子进程（仅下发绑定 `127.0.0.1` 的一次性 Nonce）、多供应商终身预算池严格独立（严禁跨池挪用）、请求前保守预占、达上限返回零重试安全 `HTTP 400`。 |
+| **盲目冒进与补丁堆砌**（不查根因直接改代码，同类 Bug 反复返工） | **反冒进六阶段闭环（CR-RSI v2）**：强制 0 行代码的 Phase B 深度复盘（第一性原理 $\ge 3$ 层 5-Whys、不变量、反事实计划、$\ge 2$ 跨学科视角）、Phase C 蓝图锁、每阶段独立架构师 `APPROVED` 审查与 Phase F 交付对账门禁。 |
+| **预算失控、账本漂移与密钥泄露**（子进程直连密钥、加额后 `exhausted` 粘滞死锁、绕过网关） | **SSOT 预算生命周期 + `ratchet gateway exec`**：密码学 `MS-XXXX` 互锁 + 一行式零密钥托管命令执行；独立终身额度池（严禁跨池挪用）；`topup` 原子解锁、`record-direct-spend` 幂等补记与 `reconcile-external` 外部非 RSI 消费归因隔离。 |
+| **静默降级与跨模式耦合**（单测全绿但线上静默 Fallback 或云端/本地路径耦合） | **Fail-Closed 运行时遥测门禁 + 模型锁盲投 + 隔离守卫**：`telemetry_gate.py` 拦截高 Fallback 率、零 WARN 静默降级与空证据结论；`admission_vote.py` 强制全链路满血思考（禁用 `-low`/`-medium`/`flash-lite`）；`funnel.py` 支持声明式 `isolation_boundaries`。 |
 | **昂贵且不可复现的外部评估** | **0 成本 Fail-Closed VCR 录像回放**：网关自动脱敏录制 Cassette（大体积 base64 媒体折叠为 SHA-256 摘要）；`VCRReplayServer` 通过 4 级确定性签名离线回放，未命中一律 Fail-Closed 返回 `404`，绝不伪造响应。 |
-| **目标仓污染与破坏性回滚**（`git add .` 提交二进制/密钥、`reset --hard` 抹掉教训、擅自 `git push`） | **双仓控制面 + 确定性 Governor**：控制面与目标仓物理分离；Governor 代码层物理禁止 `git push`、只允许显式白名单暂存、拦截二进制/NUL/密钥/CRLF、仅向本地 `ratchet/main` 压扁合并（`main` 100% 零污染）；回滚时归档 `abandoned-*` 并仅还原控制面的 `evolving/`，**绝不回退 `memory/`**。 |
-| **评估集泄露与过拟合** | **双盲校准评审 + 零泄露反污染防火墙**：脱敏器 Fail-Closed 剥离系统预测/分数/PII 生成盲测包；8 门校准认证（Cohen's $\kappa$ + Bootstrap 95% CI + Gwet's AC1）达标后才准许产出真值；反污染防火墙拦截任何 Holdout ID、SHA-256 与 $L_\infty$ 区间指纹泄露进开发测试。 |
-| **长程上下文失忆**（几十轮之后忘掉架构决策和历史死胡同） | **四层制度记忆 + `<4 KB` FTS5 飞行前召回**：轻量纯文本随 Git 演进（ADR、实体卡、失败墓园、里程碑、蓝图、复盘、交接单），亚秒级重建 SQLite WAL+FTS5 索引，每轮自动输出 `<4 KB` `MemoryBrief`，并结合 Git Diff 自动标记 `[STALE-CHECK-REQUIRED]`。 |
+| **目标仓污染与最后一公里交付漂移**（`git add .`、擅自 `git push`、发布包内外网端口混配） | **双仓确定性 Governor + Phase F 只读交付对账**：Governor 代码层物理禁止 `git push`、仅向 `ratchet/main` 压扁合并、非破坏性回滚永不回退 `memory/`；`delivery_audit.py` 只读校验分支晋升一致、LAN(`0.0.0.0`) 与仅本机(`127.0.0.1`) 端口边界，以及 `<5ms` 零解压 ZIP `release.json` SHA-256 核验。 |
+| **评估集泄露与过拟合** | **双盲校准评审 + 认知策略蒸馏 + 反污染防火墙**：Fail-Closed 盲测脱敏 + 8 门统计校准（$\kappa$/Bootstrap CI/Gwet's AC1）；`cognitive_distill.py` 校验双考官仲裁证据锚点与无硬编码通用机制映射。 |
+| **长程上下文失忆与索引过期**（几十轮后忘掉架构决策，或新增 ADR 未重索引） | **四层制度记忆 + 自愈 `<4 KB` FTS5 召回**：Git 轻量纯文本随仓演进，`memory_recall.py` 通过 SHA-256 源文件指纹自动检测过期并在召回时亚秒级自愈重建，同时结合 Git Diff 自动标记 `[STALE-CHECK-REQUIRED]`。 |
 
 ---
 
@@ -68,28 +69,32 @@
 +===========================================================================+
 ```
 
-### 2. 反冒进五阶段棘轮闭环（5-Phase RatchetLoop）
+### 2. 反冒进六阶段棘轮闭环（6-Phase RatchetLoop，CR-RSI v0.2.0）
 
 1. **Phase A — 实证采集（Empirical Capture）**：收集上一版本 `v(N-1)` 的客观指标、VCR Cassette、基准耗时与结构健康度。
-2. **Phase B — 0 行代码深度缺陷复盘（Unhurried Shortcomings Post-Mortem）**：飞行前召回 `<4 KB` `MemoryBrief` 避开墓园死胡同；用**第一性原理 5-Whys（深度 $\ge 3$）**定位被破坏的不变量，并强制结合 **$\ge 2$ 个跨学科理论透镜**（控制论、编译/硬件架构、形式化方法、安全工程、信息论、机制设计、信号处理、分布式系统、排队论）做结构性综合。
+2. **Phase B — 0 行代码深度缺陷复盘（Unhurried Shortcomings Post-Mortem）**：自愈式召回 `<4 KB` `MemoryBrief` 避开墓园死胡同；用**第一性原理 5-Whys（深度 $\ge 3$）**定位被破坏的不变量，结合 **$\ge 2$ 个跨学科理论透镜**，并可选通过双考官高分歧仲裁蒸馏无硬编码通用机制（`ratchet distill verify`）。
 3. **Phase C — 锁定迭代蓝图门禁（Blueprint Gate）**：在任何 Builder 写代码之前锁定 `memory/plans/wave_XX_plan.md`（含反事实测试计划与 **0% 重叠并行文件所有权矩阵**），经 `ratchet loop check-plan` 校验通过才放行。
-4. **Phase D — 隔离执行 + 跨模型对抗红队（Isolated Execution + Cross-Model Critic）**：在短路径隔离 Worktree 中并行开发；强制由不同模型/角色的红队依据 `evolving/critic_checklist.md` 做 0 成本预合入审查；跑通 `V0`（静态符号锁、测试防篡改 AST、文件行数上限、LF 字节校验）+ `V1`（竞态/离线 VCR 确定性回放）全套 0 费用漏斗。
-5. **Phase E — 计量验收、MDL 棘轮与三层制度化（Metered Validation & Institutionalization）**：
-   - 通过密封盲投委员会投票（`ratchet vote`）→ 写入 `MS-XXXX` 档案并签发 SHA-256 互锁令牌 → 经本地计量网关运行 `V2` 验证并自动录制脱敏 Cassette；
-   - 按 **MDL 复杂度惩罚净效用** 判定是否棘轮合入：
-     $$\Delta U_{\text{net}} = \sum_{i} w_i \, \Delta m_i \;-\; \lambda \cdot \mathrm{MDL}(\Delta c) \;\ge\; \Delta U_{\min}$$
-   - 将反复出现的根因沿**三层制度化阶梯**持续升级：**Tier 3 规范/检查清单 → Tier 2 可执行 Skill → Tier 1 确定性自动化门禁**，确保系统永不为同一类根因二次付费。
+4. **Phase D — 隔离执行 + 对抗红队 + 每阶段独立架构师审查**：在短路径隔离 Worktree 中并行开发；经跨模型对抗红队与独立架构师满血阶段审查（`verdict == APPROVED`）；跑通 `V0`（符号锁、测试防篡改 AST、文件行数上限、LF 字节校验、跨模式隔离守卫 `isolation_boundaries`）+ `V1` 离线漏斗。
+5. **Phase E — 计量验收、运行时遥测门禁、MDL 棘轮与三层制度化**：
+   - 模型锁密封盲投（`ratchet vote`，禁降级思考）→ `MS-XXXX` 互锁 → 通过 `ratchet gateway exec` 零密钥执行 `V2` 验证并自动录制脱敏 Cassette；
+   - 通过 Fail-Closed `ratchet telemetry check` 封堵高 Fallback 率、静默降级与空证据结论；
+   - 按 **MDL 复杂度惩罚净效用** $\Delta U_{\text{net}} = \sum w_i \Delta m_i - \lambda \cdot \mathrm{MDL}(\Delta c) \ge \Delta U_{\min}$ 判定棘轮合入，调用 `ratchet milestone record-wave` 归档，并将共性根因沿 **Tier 3 规范 → Tier 2 Skill → Tier 1 确定性门禁** 逐级沉淀。
+6. **Phase F — 最后一公里交付与生产一致性门禁（只读 `ratchet delivery audit`）**：
+   - 只读核验 `ratchet/main` 与 `main` 晋升一致与工作树洁净度；
+   - 核验内网服务（`0.0.0.0`）与底层敏感服务（锁定 `127.0.0.1`）的暴露边界；
+   - `<5ms` 零解压读取发布包 ZIP 中央目录 `release.json`，校验提交 SHA、策略字段与全量二进制 SHA-256 完整性。
 
 ---
 
 ## 实战验证背书
 
-RatchetLoop 并非纸上谈兵的概念包装，而是从一个真实高复杂度生产级多模态 AI 评估系统（Go + Python + TypeScript + 多模态大模型 + 50 Hz 物理传感器）的持续演进工程中直接提炼而成：
+RatchetLoop 并非纸上谈兵的概念包装，而是从一个真实高复杂度生产级多模态 AI 评估系统（Go + Python + TypeScript + 多模态大模型 + 50 Hz 物理传感器）的持续演进与元自省重构中直接提炼而成（**CR-RSI v0.2.0**）：
 
-- 连续稳定运行 **32 个演进 Wave**、**15 个正式验证里程碑（`MS-0001`–`MS-0015`）**；
-- 产出 **161 次受控棘轮提交**，全程 **`0` 次未经授权推送**，生产 `main` 分支 **100% 零污染**；
-- 跨模型对抗红队在合并前以 **0 外部费用**累计精准拦截 **72 个真实缺陷**（Phase 2 全程 **0 次回滚**）；
-- 多供应商独立终身预算池精确核算至小数点后 6 位，严格零跨池挪用、零失控重试。
+- 连续稳定运行 **40 个演进 Wave**、**18 个正式验证里程碑（`MS-0001`–`MS-0018`）**，横跨 **10+ 个独立评估领域**；
+- 产出 **176 次受控棘轮提交**并干净晋升至 `main`，自主演进全程 **`0` 次未经授权推送**；
+- 跨模型对抗红队与每阶段独立架构师审查以 **0 外部费用**累计预合入拦截 **72+ 个真实缺陷**；
+- 消除静默降级并启用 Fail-Closed 运行时遥测门禁后，线上结构化契约落盘率达 **95.24%**；
+- 多供应商独立终身预算池精确核算至小数点后 6 位，支持授权追加审计、外部消费对账与零跨池挪用。
 
 现在，这套完整范式已被彻底去领域化、配置化与跨平台化（Windows / Linux / macOS），可直接用于任意语言与任意规模的软件工程项目。
 
@@ -144,18 +149,22 @@ ratchet install-skill --workspace /path/to/your-project
 | `ratchet init --target <仓> --dir <控制面>` | 为任意目标项目一键生成完整双仓控制面与 12 份宪章/经验模板 |
 | `ratchet install-skill [--workspace <目录>]` | 安装 `SKILL.md` 至 `.agents/skills/ratchetloop/SKILL.md` |
 | `ratchet status` | 检查控制面路径、磁盘安全水位、`evolving/` 行数红线与预算状态 |
-| `ratchet memory rebuild` / `recall --query ...` | 亚秒级重建 SQLite WAL+FTS5 记忆索引，召回 `<4 KB` 防过期 `MemoryBrief` |
+| `ratchet memory rebuild` / `freshness` / `recall --query ...` | 亚秒级重建/校验 FTS5 源文件指纹新鲜度，自动自愈召回 `<4 KB` 防过期 `MemoryBrief` |
 | `ratchet loop check-plan --plan <md>` | 审计 Phase B/C 迭代蓝图（5-Whys $\ge 3$、不变量、反事实计划、$\ge 2$ 跨学科视角） |
 | `ratchet loop check-evolving` | 校验 `guidelines.md <= 200L` 与 `critic_checklist.md <= 100L` 硬上限 |
 | `ratchet loop mdl-score --input-json <file>` | 计算 MDL 惩罚净效用 $\Delta U_{\text{net}}$ 并输出棘轮接收/拒绝裁决 |
 | `ratchet sandbox create` / `remove` / `check-cmd` | 管理短路径隔离 Worktree（先安全卸链再删除）与 Builder 命令防火墙 |
-| `ratchet funnel --repo <路径> --tier all --base-ref HEAD` | 执行配置驱动的 `V0`（符号锁/测试防篡改/LOC/LF）+ `V1` 离线验证漏斗 |
+| `ratchet funnel --repo <路径> --tier all --base-ref HEAD` | 执行配置驱动的 `V0`（符号锁/测试防篡改/LOC/LF/跨模式隔离）+ `V1` 离线漏斗 |
 | `ratchet hygiene check-staged` / `safe-gc` | 提交前防膨胀/防二进制/防密钥/防 CRLF 防火墙与安全 GC |
 | `ratchet governor checkpoint-t0` / `commit-local` / `snapshot-pre-risky` / `rollback-reopt` | 严禁 `git push` 的双仓本地检查点、合规提交与保留记忆的非破坏性回滚 |
-| `ratchet vote --tier major --author <作者> --ballots-json <文件>` | 密封盲投委员会计票（防自投、强制回避/替补、一票安全否决） |
-| `ratchet milestone verify --id MS-0001 --token <令牌>` | 校验里程碑预检建档与 SHA-256 网关互锁令牌 |
-| `ratchet gateway status` / `ratchet vcr inspect` | 查询独立预算账本余额 / 检查脱敏 VCR Cassette 录像质量 |
-| `ratchet sentinel --reap-stale --rotate-runs` | 磁盘水位监测、过期 Worktree 安全清理、构建缓存配额修剪与产物轮转 |
+| `ratchet vote --tier major --author <作者> --ballots-json <文件>` | 模型锁密封盲投计票（防自投、禁降级思考、强制回避/替补、一票安全否决） |
+| `ratchet milestone verify` / `record-wave` / `sync-md` | 校验互锁令牌、归档架构师批准的 Wave 里程碑、或幂等同步独立 `MS-*.md` 档案 |
+| `ratchet gateway status` / `topup` / `record-direct-spend` / `reconcile-external` / `exec` | SSOT 预算生命周期管理、授权提额解锁、外部消费对账与一行式零密钥托管执行 |
+| `ratchet telemetry check --eval-dir <目录>` | Fail-Closed 运行时遥测门禁（封堵高 Fallback 率、零 WARN 静默降级、空证据结论） |
+| `ratchet distill verify --dossier <json>` | 校验双考官分歧仲裁、无硬编码认知策略映射与每阶段架构师 `APPROVED` 凭证 |
+| `ratchet delivery audit --repo <路径> --spec <yaml>` | Phase F 只读交付对账（分支晋升一致、LAN/本机端口边界、`<5ms` ZIP `release.json` SHA-256） |
+| `ratchet vcr inspect --cassette <jsonl>` | 检查脱敏 VCR Cassette 录像质量与策略合规性 |
+| `ratchet sentinel --reap-stale --rotate-runs --prune-eval-caches` | 磁盘水位监测、Worktree 清理、缓存配额修剪与评估媒体缓存瘦身（100% 保留 JSON/MD 审计文件） |
 | `ratchet decontaminate --fixture <json>` | 扫描开发测试样本是否存在 Holdout ID、SHA-256、PII 或区间指纹泄露 |
 
 ---
